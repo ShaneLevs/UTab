@@ -1,0 +1,67 @@
+{
+  "main": "index.html",
+  "preload": "preload/services.js",
+  "logo": "logo.png",
+  "development": {
+    "main": "http://localhost:5173"
+  },
+  "pluginSetting": {
+    "single": true,
+    "height": 600
+  },
+  "features": [
+    {
+      "code": "utab",
+      "explain": "UTab - 新标签页，管理你的常用网站",
+      "cmds": [
+        "UTab",
+        "新标签页",
+        "tab"
+      ]
+    },
+    {
+      "code": "add-bookmark",
+      "explain": "添加书签 - 选中文字或链接后快速添加到 UTab",
+      "cmds": [
+        "添加书签",
+        "add bookmark",
+        {
+          "type": "over",
+          "label": "添加到 UTab 书签",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        {
+          "type": "regex",
+          "match": "^(https?://|www\\.).+",
+          "label": "添加链接到 UTab"
+        }
+      ]
+    },
+    {
+      "code": "add-browser-tab",
+      "explain": "添加当前浏览器标签页到 UTab 书签",
+      "mainPush": true,
+      "cmds": [
+        "保存当前页面",
+        "save page",
+        {
+          "type": "window",
+          "match": {
+            "app": [
+              "Google Chrome",
+              "Safari",
+              "Firefox",
+              "Microsoft Edge",
+              "Arc",
+              "Brave Browser",
+              "Vivaldi",
+              "Opera"
+            ]
+          },
+          "label": "保存到 UTab"
+        }
+      ]
+    }
+  ]
+}

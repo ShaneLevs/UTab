@@ -1,0 +1,116 @@
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lobe-border-color, rgba(0,0,0,0.08));
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lobe-text, rgba(0,0,0,0.88));
+}
+
+.settings-section-header svg {
+  color: var(--lobe-text-secondary, rgba(0,0,0,0.45));
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lobe-text, rgba(0,0,0,0.88));
+}
+
+.settings-desc {
+  font-size: 12px;
+  color: var(--lobe-text-secondary, rgba(0,0,0,0.45));
+  margin: 0;
+  line-height: 1.5;
+}
+
+.settings-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-swatch {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.2s, transform 0.15s;
+}
+
+.settings-swatch:hover {
+  transform: scale(1.08);
+}
+
+.settings-swatch.active {
+  border-color: #58a4f6;
+  transform: scale(1.1);
+}
+
+.settings-swatch-sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 2px solid var(--lobe-border-color, rgba(0,0,0,0.08));
+  transition: border-color 0.2s, transform 0.15s;
+}
+
+.settings-swatch-sm:hover {
+  transform: scale(1.1);
+}
+
+.settings-swatch-sm.active {
+  border-color: #58a4f6;
+  transform: scale(1.15);
+}
+
+.settings-input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--lobe-border-color, rgba(0,0,0,0.12));
+  background: var(--lobe-bg-container, #fff);
+  color: var(--lobe-text, rgba(0,0,0,0.88));
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.settings-input:focus {
+  border-color: #58a4f6;
+}
+
+.settings-file {
+  font-size: 13px;
+  color: var(--lobe-text, rgba(0,0,0,0.75));
+}
+
+.settings-preview {
+  max-width: 100%;
+  max-height: 100px;
+  border-radius: 6px;
+  object-fit: cover;
+  margin-top: 4px;
+}
