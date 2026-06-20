@@ -113,9 +113,9 @@ export default function Desktop ({
     const newItems = [...desktopItems]
     const [moved] = newItems.splice(oldIndex, 1)
     newItems.splice(newIndex, 0, moved)
-    // 更新 order
-    newItems.forEach((item, i) => { item.order = i })
-    updateOrder(newItems)
+    // 更新 order（创建新对象避免修改 state）
+    const ordered = newItems.map((item, i) => ({ ...item, order: i }))
+    updateOrder(ordered)
   }, [desktopItems, createFolderFromSites, moveSiteToFolder, updateOrder])
 
   const handleAddSite = useCallback((data) => { addSite(data) }, [addSite])
@@ -233,7 +233,7 @@ export default function Desktop ({
                           iconSize={iconSize}
                           onOpen={handleOpenFolder}
                           onEdit={handleEditFolder}
-                          onDelete={handleDeleteFolder}
+                          onDissolve={handleDeleteFolder}
                           onRename={handleRenameFolder}
                           dragHandleProps={dragHandleProps}
                         />
@@ -268,7 +268,7 @@ export default function Desktop ({
                   iconSize={iconSize}
                   onOpen={() => {}}
                   onEdit={() => {}}
-                  onDelete={() => {}}
+                  onDissolve={() => {}}
                   onRename={() => {}}
                 />
               ) : (

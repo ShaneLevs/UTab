@@ -1,14 +1,8 @@
 import { useState, useRef, useCallback, useEffect, memo } from 'react'
 
-// CSS 角度 → 圆盘角度的映射
-// CSS: 0deg=→下, 90deg=→右, 180deg=→上, 270deg=→左
-// 圆盘: 0°=→上, 90°=→右, 180°=→下, 270°=→左
-function cssToDial (cssDeg) {
-  return ((cssDeg % 360) + 360) % 360
-}
-
-function dialToCss (dialDeg) {
-  return ((dialDeg % 360) + 360) % 360
+// Normalize angle to [0, 360)
+function normalizeDeg (deg) {
+  return ((deg % 360) + 360) % 360
 }
 
 function GradientDial ({ value = 90, onChange, onDragStart, onDragEnd, colors = 'rgb(100,150,255), rgb(50,80,180)' }) {
@@ -25,7 +19,7 @@ function GradientDial ({ value = 90, onChange, onDragStart, onDragEnd, colors = 
   const displayDeg = dragging && localDeg !== null ? localDeg : value
 
   // 圆盘角度对应的箭头位置
-  const dialDeg = cssToDial(displayDeg)
+  const dialDeg = normalizeDeg(displayDeg)
   const rad = (dialDeg - 90) * Math.PI / 180
   const arrowX = center + radius * Math.cos(rad)
   const arrowY = center + radius * Math.sin(rad)
@@ -43,7 +37,7 @@ function GradientDial ({ value = 90, onChange, onDragStart, onDragEnd, colors = 
     let deg = Math.atan2(dy, dx) * 180 / Math.PI
     deg = deg + 90
     if (deg < 0) deg += 360
-    return dialToCss(Math.round(deg))
+    return normalizeDeg(Math.round(deg))
   }, [value])
 
   const handleMouseDown = useCallback((e) => {

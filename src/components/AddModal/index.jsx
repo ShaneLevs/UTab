@@ -52,22 +52,28 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
   // uTools 指令触发时自动获取标题和图标
   useEffect(() => {
     if (open && defaultValues?.autoFetch && defaultValues.url && !editSite) {
+      const controller = new AbortController()
       const doFetch = async () => {
         setFetching(true)
         try {
-          const info = await getSiteInfo(defaultValues.url)
-          if (info.title) setName(info.title)
-          else setName(defaultValues.name || getDomainFromUrl(defaultValues.url))
-          if (info.icon) {
-            setIcon(info.icon)
-            setIsManualIcon(false)
+          const info = await getSiteInfo(defaultValues.url, controller.signal)
+          if (!controller.signal.aborted) {
+            if (info.title) setName(info.title)
+            else setName(defaultValues.name || getDomainFromUrl(defaultValues.url))
+            if (info.icon) {
+              setIcon(info.icon)
+              setIsManualIcon(false)
+            }
           }
         } catch {
-          setName(defaultValues.name || getDomainFromUrl(defaultValues.url))
+          if (!controller.signal.aborted) {
+            setName(defaultValues.name || getDomainFromUrl(defaultValues.url))
+          }
         }
-        setFetching(false)
+        if (!controller.signal.aborted) setFetching(false)
       }
       doFetch()
+      return () => controller.abort()
     }
   }, [open, defaultValues, editSite])
 
@@ -136,7 +142,7 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
       })
     }
     onClose()
-  }, [url, name, icon, editSite, onAdd, onUpdate, onClose, normalizeUrl])
+  }, [url, name, icon, isManualIcon, editSite, onAdd, onUpdate, onClose, normalizeUrl])
 
   const getPreviewSrc = () => {
     if (!icon) return ''

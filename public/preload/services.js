@@ -33,7 +33,8 @@ function sendRequest (options, body) {
 }
 
 // 通用 HTTP/HTTPS GET，返回 body 字符串
-function httpGet (url, timeout = 8000) {
+function httpGet (url, timeout = 8000, _depth = 0) {
+  if (_depth > 10) return Promise.reject(new Error('too many redirects'))
   return new Promise((resolve, reject) => {
     const client = url.startsWith('https') ? https : http
     const req = client.get(url, { timeout, headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
@@ -41,7 +42,7 @@ function httpGet (url, timeout = 8000) {
         const redirectUrl = res.headers.location.startsWith('http')
           ? res.headers.location
           : new URL(res.headers.location, url).href
-        return httpGet(redirectUrl, timeout).then(resolve).catch(reject)
+        return httpGet(redirectUrl, timeout, _depth + 1).then(resolve).catch(reject)
       }
       let data = ''
       res.on('data', chunk => { data += chunk.toString() })
@@ -53,7 +54,8 @@ function httpGet (url, timeout = 8000) {
 }
 
 // HTTP/HTTPS GET，返回 Buffer（用于下载图片）
-function httpGetBuffer (url, timeout = 10000) {
+function httpGetBuffer (url, timeout = 10000, _depth = 0) {
+  if (_depth > 10) return Promise.reject(new Error('too many redirects'))
   return new Promise((resolve, reject) => {
     const client = url.startsWith('https') ? https : http
     const req = client.get(url, { timeout, headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
@@ -61,7 +63,7 @@ function httpGetBuffer (url, timeout = 10000) {
         const redirectUrl = res.headers.location.startsWith('http')
           ? res.headers.location
           : new URL(res.headers.location, url).href
-        return httpGetBuffer(redirectUrl, timeout).then(resolve).catch(reject)
+        return httpGetBuffer(redirectUrl, timeout, _depth + 1).then(resolve).catch(reject)
       }
       const chunks = []
       res.on('data', chunk => chunks.push(chunk))
@@ -74,9 +76,12 @@ function httpGetBuffer (url, timeout = 10000) {
 
 // 缓存 iconfont cookies
 let iconfontCookies = ''
+let iconfontCookiesTime = 0
+const COOKIE_TTL = 30 * 60 * 1000 // 30 minutes
 
 async function getIconfontCookies () {
-  if (iconfontCookies) return iconfontCookies
+  if (iconfontCookies && Date.now() - iconfontCookiesTime < COOKIE_TTL) return iconfontCookies
+  iconfontCookies = ''
   try {
     const res = await sendRequest({
       hostname: 'www.iconfont.cn',
@@ -91,6 +96,7 @@ async function getIconfontCookies () {
     const setCookies = res.headers['set-cookie']
     if (setCookies) {
       iconfontCookies = setCookies.map(c => c.split(';')[0]).join('; ')
+      iconfontCookiesTime = Date.now()
     }
     return iconfontCookies
   } catch (e) {

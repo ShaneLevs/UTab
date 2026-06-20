@@ -10,24 +10,17 @@ export function getDomainFromUrl (url) {
 }
 
 /**
- * 生成唯一 ID
- */
-export function generateId (prefix = 'site') {
-  return `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-}
-
-/**
  * 自动抓取网站标题和 favicon URL
  * 返回 { title, icon } 其中 icon 是绝对 URL 或空字符串
  */
-export async function getSiteInfo (url) {
+export async function getSiteInfo (url, signal) {
   const result = { title: '', icon: '' }
 
   try {
     const resp = await fetch(url, {
       mode: 'cors',
       credentials: 'omit',
-      signal: AbortSignal.timeout(5000),
+      signal: signal || AbortSignal.timeout(5000),
     })
     const contentType = resp.headers.get('content-type') || ''
     if (!contentType.includes('text/html')) return result

@@ -23,11 +23,18 @@ export function useConfig () {
 
   // ==================== 保存 ====================
 
+  // Note: return value of saveConfig is ignored here for optimistic updates;
+  // if persistence fails the UI state will be out of sync with storage.
   const saveConfigImmediate = useCallback((newItems) => {
     saveConfig(newItems || latestRef.current.items)
   }, [])
 
   const settingsTimerRef = useRef(null)
+  useEffect(() => {
+    return () => {
+      if (settingsTimerRef.current) clearTimeout(settingsTimerRef.current)
+    }
+  }, [])
   const saveSettingsDebounced = useCallback((newSettings) => {
     if (settingsTimerRef.current) clearTimeout(settingsTimerRef.current)
     settingsTimerRef.current = setTimeout(() => {
@@ -70,7 +77,7 @@ export function useConfig () {
       name: siteData.name,
       icon: isManualLogo ? undefined : siteData.icon,
       logoRef: isManualLogo ? id : undefined,
-      order: cur.filter(i => i.type === 'site').length,
+      order: cur.length,
     }
 
     if (isManualLogo && siteData.icon) {
@@ -96,6 +103,9 @@ export function useConfig () {
             updated.icon = undefined
             updated.logoRef = id
             delete updated._isManualLogo
+          } else if (patch.icon !== undefined && !patch._isManualLogo) {
+            // Switching to auto icon - clear stale logoRef
+            updated.logoRef = undefined
           }
           return updated
         })
@@ -108,6 +118,9 @@ export function useConfig () {
         updated.icon = undefined
         updated.logoRef = id
         delete updated._isManualLogo
+      } else if (patch.icon !== undefined && !patch._isManualLogo) {
+        // Switching to auto icon - clear stale logoRef
+        updated.logoRef = undefined
       }
       return updated
     })
@@ -157,9 +170,9 @@ export function useConfig () {
     const folder = cur.find(i => i.id === id && i.type === 'folder')
     if (!folder) return
     // 释放子站点到桌面
-    const releasedSites = (folder.children || []).map(child => ({
+    const releasedSites = (folder.children || []).map((child, i) => ({
       ...child,
-      order: cur.length,
+      order: cur.length + i,
     }))
     const newItems = [
       ...cur.filter(i => i.id !== id),
@@ -199,8 +212,7 @@ export function useConfig () {
       }
     })
     if (site) {
-      site.order = newItems.length
-      newItems.push(site)
+      newItems.push({ ...site, order: newItems.length })
     }
     setItems(newItems)
     saveConfigImmediate(newItems)

@@ -1,13 +1,7 @@
 import { memo, useCallback, useState, useRef, useEffect } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
-
-function fallbackIcon (name) {
-  const letter = (name || '?')[0].toUpperCase()
-  const colors = ['#58a4f6', '#f5576c', '#38ef7d', '#faad14', '#764ba2', '#f093fb', '#4ecca3', '#ff6b6b']
-  const color = colors[letter.charCodeAt(0) % colors.length]
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="${color}"/><text x="64" y="64" text-anchor="middle" dominant-baseline="central" fill="white" font-size="64" font-family="-apple-system,sans-serif" font-weight="500">${letter}</text></svg>`
-  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`
-}
+import { fallbackIcon } from '../../utils/icon'
+import MenuItem from '../common/MenuItem'
 
 function SiteItem ({ site, icon, iconSize, onEdit, onDelete, dragHandleProps }) {
   const [menuPos, setMenuPos] = useState(null)
@@ -122,35 +116,6 @@ function SiteItem ({ site, icon, iconSize, onEdit, onDelete, dragHandleProps }) 
         </div>
       )}
     </>
-  )
-}
-
-function MenuItem ({ icon: Icon, label, danger, onClick }) {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <div
-      onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        padding: '7px 12px',
-        cursor: 'pointer',
-        color: danger ? '#ff6b6b' : '#fff',
-        fontSize: 13,
-        fontWeight: 400,
-        borderRadius: 8,
-        transition: 'background 0.12s',
-        background: hovered
-          ? danger ? 'rgba(255,107,107,0.12)' : 'rgba(255,255,255,0.08)'
-          : 'transparent',
-      }}
-    >
-      <Icon size={14} strokeWidth={2} />
-      <span>{label}</span>
-    </div>
   )
 }
 

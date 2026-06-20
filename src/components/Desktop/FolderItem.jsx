@@ -1,44 +1,9 @@
 import { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react'
-import { FolderInput, Trash2, Pencil } from 'lucide-react'
+import { FolderInput, Pencil } from 'lucide-react'
+import { fallbackIcon } from '../../utils/icon'
+import MenuItem from '../common/MenuItem'
 
-function fallbackIcon (name) {
-  const letter = (name || '?')[0].toUpperCase()
-  const colors = ['#58a4f6', '#f5576c', '#38ef7d', '#faad14', '#764ba2', '#f093fb', '#4ecca3', '#ff6b6b']
-  const color = colors[letter.charCodeAt(0) % colors.length]
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="${color}"/><text x="64" y="64" text-anchor="middle" dominant-baseline="central" fill="white" font-size="64" font-family="-apple-system,sans-serif" font-weight="500">${letter}</text></svg>`
-  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`
-}
-
-function MenuItem ({ icon: Icon, label, danger, onClick }) {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <div
-      onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        padding: '7px 12px',
-        cursor: 'pointer',
-        color: danger ? '#ff6b6b' : '#fff',
-        fontSize: 13,
-        fontWeight: 400,
-        borderRadius: 8,
-        transition: 'background 0.12s',
-        background: hovered
-          ? danger ? 'rgba(255,107,107,0.12)' : 'rgba(255,255,255,0.08)'
-          : 'transparent',
-      }}
-    >
-      <Icon size={14} strokeWidth={2} />
-      <span>{label}</span>
-    </div>
-  )
-}
-
-function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, onDelete, onRename, dragHandleProps }) {
+function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, onDissolve, onRename, dragHandleProps }) {
   const [hovered, setHovered] = useState(false)
   const [menuPos, setMenuPos] = useState(null)
   const menuRef = useRef(null)
@@ -201,18 +166,12 @@ function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, 
         <MenuItem
           icon={FolderInput}
           label="解散文件夹"
-          onClick={() => { setMenuPos(null); onDelete?.(folder.id) }}
+          onClick={() => { setMenuPos(null); onDissolve?.(folder.id) }}
         />
         <MenuItem
           icon={Pencil}
           label="重命名"
           onClick={() => { setMenuPos(null); onRename?.(folder) }}
-        />
-        <MenuItem
-          icon={Trash2}
-          label="删除文件夹"
-          danger
-          onClick={() => { setMenuPos(null); onDelete?.(folder.id) }}
         />
       </div>
     )}
