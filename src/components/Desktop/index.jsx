@@ -63,6 +63,23 @@ export default function Desktop ({
     }
   }, [pluginAction, onPluginActionDone])
 
+  // Tab 键聚焦搜索框
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Tab') return
+      // 有弹窗打开时不拦截
+      if (addOpen || folderOpen || settingsOpen || renameFolder) return
+      // 已聚焦在输入框时不拦截
+      const tag = document.activeElement?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      e.preventDefault()
+      const input = document.querySelector('[data-search-input]')
+      if (input) input.focus()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [addOpen, folderOpen, settingsOpen, renameFolder])
+
   const sensors = useMemo(() => [
     { sensor: PointerSensor, options: { activationConstraint: { distance: 8 } } },
     { sensor: MouseSensor, options: { activationConstraint: { distance: 8 } } },

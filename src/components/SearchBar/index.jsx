@@ -92,6 +92,7 @@ function SearchBar () {
         {/* 输入框 */}
         <input
           type="text"
+          data-search-input
           value={query}
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') handleSearch() }}
