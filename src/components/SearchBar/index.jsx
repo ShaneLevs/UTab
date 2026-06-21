@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, memo } from 'react'
+import { useState, useCallback, useEffect, useRef, memo, forwardRef, useImperativeHandle } from 'react'
 import { Search, ChevronDown } from 'lucide-react'
 
 const ENGINES = [
@@ -7,13 +7,18 @@ const ENGINES = [
   { key: 'google', name: 'Google', url: q => `https://www.google.com/search?q=${encodeURIComponent(q)}` },
 ]
 
-function SearchBar () {
+const SearchBar = forwardRef(function SearchBar (_, ref) {
   const [query, setQuery] = useState('')
   const [engineKey, setEngineKey] = useState(() => localStorage.getItem('utab-search-engine') || 'bing')
   const [showEngines, setShowEngines] = useState(false)
   const [focused, setFocused] = useState(false)
   const [dropPos, setDropPos] = useState({ top: 0, left: 0 })
   const btnRef = useRef(null)
+  const inputRef = useRef(null)
+
+  useImperativeHandle(ref, () => ({
+    focus: () => inputRef.current?.focus(),
+  }))
 
   const engine = ENGINES.find(e => e.key === engineKey) || ENGINES[0]
 
@@ -50,11 +55,7 @@ function SearchBar () {
   }, [showEngines])
 
   return (
-    <div style={{
-      maxWidth: 440,
-      margin: '0 auto 20px',
-      width: '100%',
-    }}>
+    <div style={{ width: '100%' }}>
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -92,7 +93,7 @@ function SearchBar () {
         {/* 输入框 */}
         <input
           type="text"
-          data-search-input
+          ref={inputRef}
           value={query}
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') handleSearch() }}
@@ -168,6 +169,6 @@ function SearchBar () {
       `}</style>
     </div>
   )
-}
+})
 
 export default memo(SearchBar)

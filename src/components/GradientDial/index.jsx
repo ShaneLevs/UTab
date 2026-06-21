@@ -120,7 +120,7 @@ function GradientDial ({ value = 90, onChange, onDragStart, onDragEnd, colors = 
         }} />
       </div>
       {/* 角度显示 */}
-      <div style={{ fontSize: 13, color: 'var(--lobe-chat-text-secondary, rgba(0,0,0,0.5))' }}>
+      <div style={{ fontSize: 13, color: 'var(--semi-color-text-2, rgba(0,0,0,0.5))' }}>
         {displayDeg}°
       </div>
     </div>

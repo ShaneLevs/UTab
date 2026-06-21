@@ -6,6 +6,15 @@ import {
 } from '../utils/storage'
 import { DEFAULT_SETTINGS } from '../utils/constants'
 
+function ensureDataUri (icon) {
+  if (!icon) return icon
+  // 原始 SVG 代码 → data URI
+  if (icon.trim().startsWith('<svg')) {
+    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(icon)))}`
+  }
+  return icon
+}
+
 export function useConfig () {
   const [items, setItems] = useState([])
   const [settings, setSettings] = useState(null)
@@ -81,7 +90,7 @@ export function useConfig () {
     }
 
     if (isManualLogo && siteData.icon) {
-      saveLogo(id, siteData.icon)
+      saveLogo(id, ensureDataUri(siteData.icon))
     }
 
     const newItems = [...cur, site]
@@ -114,7 +123,7 @@ export function useConfig () {
       if (item.id !== id) return item
       const updated = { ...item, ...patch }
       if (patch._isManualLogo) {
-        saveLogo(id, patch.icon)
+        saveLogo(id, ensureDataUri(patch.icon))
         updated.icon = undefined
         updated.logoRef = id
         delete updated._isManualLogo
@@ -127,6 +136,32 @@ export function useConfig () {
     setItems(newItems)
     saveConfigImmediate(newItems)
   }, [saveConfigImmediate])
+
+  const addSites = useCallback(async (importItems) => {
+    const { items: cur } = latestRef.current
+    const existingUrls = new Set(cur.map(s => s.url))
+    const newSites = []
+    let order = cur.length
+    for (const data of importItems) {
+      if (existingUrls.has(data.url)) continue
+      existingUrls.add(data.url)
+      const id = generateId('site')
+      newSites.push({ id, type: 'site', url: data.url, name: data.name, order: order++ })
+    }
+    if (newSites.length === 0) return
+    const newItems = [...cur, ...newSites]
+    setItems(newItems)
+    saveConfigImmediate(newItems)
+    // 异步获取图标
+    for (const site of newSites) {
+      try {
+        const icon = await window.services?.fetchFavicon?.(site.url)
+        if (icon) {
+          updateSite(site.id, { icon: ensureDataUri(icon) })
+        }
+      } catch {}
+    }
+  }, [saveConfigImmediate, updateSite])
 
   const deleteSite = useCallback((id) => {
     removeLogo(id)
@@ -280,6 +315,7 @@ export function useConfig () {
     settings,
     loading,
     addSite,
+    addSites,
     updateSite,
     deleteSite,
     addFolder,

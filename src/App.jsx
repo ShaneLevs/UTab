@@ -1,5 +1,4 @@
 import { useEffect, useState, useCallback } from 'react'
-import { ThemeProvider } from '@lobehub/ui'
 import Desktop from './components/Desktop'
 import { useConfig } from './hooks/useConfig'
 import { getDomainFromUrl } from './utils/favicon'
@@ -39,12 +38,13 @@ export default function App () {
   if (config.loading || !config.settings) return null
 
   return (
-    <ThemeProvider>
+    <>
       <Desktop
         desktopItems={config.desktopItems}
         allSites={config.allSites}
         settings={config.settings}
         addSite={config.addSite}
+        addSites={config.addSites}
         updateSite={config.updateSite}
         deleteSite={config.deleteSite}
         addFolder={config.addFolder}
@@ -59,6 +59,6 @@ export default function App () {
         pluginAction={pluginAction}
         onPluginActionDone={handlePluginActionDone}
       />
-    </ThemeProvider>
+    </>
   )
 }

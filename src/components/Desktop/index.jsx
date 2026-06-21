@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { ActionIcon, Modal, Input } from '@lobehub/ui'
-import { Settings } from 'lucide-react'
-import { DndContext, DragOverlay, PointerSensor, MouseSensor, TouchSensor } from '@dnd-kit/core'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Button, Modal, Input } from '@douyinfe/semi-ui-19'
+import { Settings, RefreshCw } from 'lucide-react'
+import { DndContext, DragOverlay, PointerSensor, MouseSensor, TouchSensor, useDroppable, useDraggable } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import Background from './Background'
 import ClockHeader from './ClockHeader'
@@ -9,6 +9,7 @@ import SiteItem from './SiteItem'
 import FolderItem from './FolderItem'
 import AddButton from './AddButton'
 import SearchBar from '../SearchBar'
+import Hitokoto from '../Hitokoto'
 import AddModal from '../AddModal'
 import FolderModal from '../FolderDrawer'
 import SettingsDrawer from '../SettingsDrawer'
@@ -29,6 +30,22 @@ function SortableItem ({ id, children }) {
   )
 }
 
+function DroppableItem ({ id, children }) {
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id })
+  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({ id })
+  const ref = useCallback(node => { setDropRef(node); setDragRef(node) }, [setDropRef, setDragRef])
+  const style = {
+    transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+    opacity: isDragging ? 0.4 : 1,
+    zIndex: isDragging ? 10 : 'auto',
+  }
+  return (
+    <div ref={ref} style={style} {...attributes}>
+      {typeof children === 'function' ? children({ isOver, dragHandleProps: { ...listeners }, isDragging }) : children}
+    </div>
+  )
+}
+
 function getSiteIcon (site) {
   if (site.logoRef) {
     return loadLogo(site.logoRef) || null
@@ -38,7 +55,7 @@ function getSiteIcon (site) {
 
 export default function Desktop ({
   desktopItems, allSites, settings,
-  addSite, updateSite, deleteSite,
+  addSite, addSites, updateSite, deleteSite,
   addFolder, updateFolder, deleteFolder,
   moveSiteToFolder, removeSiteFromFolder, createFolderFromSites,
   updateBackground, updateLayout, updateOrder,
@@ -53,6 +70,12 @@ export default function Desktop ({
   const [renameValue, setRenameValue] = useState('')
   const [activeId, setActiveId] = useState(null)
   const [overId, setOverId] = useState(null)
+  const [dragMode, setDragMode] = useState('sort') // 'sort' | 'folder'
+  const [contextMenu, setContextMenu] = useState(null) // { x, y } | null
+  const [bingRefreshKey, setBingRefreshKey] = useState(0)
+  const searchRef = useRef(null)
+
+  const isAnyDialogOpen = addOpen || !!folderOpen || settingsOpen || !!renameFolder
 
   useEffect(() => {
     if (pluginAction) {
@@ -67,18 +90,15 @@ export default function Desktop ({
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== 'Tab') return
-      // 有弹窗打开时不拦截
-      if (addOpen || folderOpen || settingsOpen || renameFolder) return
-      // 已聚焦在输入框时不拦截
+      if (isAnyDialogOpen) return
       const tag = document.activeElement?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
       e.preventDefault()
-      const input = document.querySelector('[data-search-input]')
-      if (input) input.focus()
+      searchRef.current?.focus()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [addOpen, folderOpen, settingsOpen, renameFolder])
+  }, [isAnyDialogOpen])
 
   const sensors = useMemo(() => [
     { sensor: PointerSensor, options: { activationConstraint: { distance: 8 } } },
@@ -110,19 +130,17 @@ export default function Desktop ({
     const overItem = desktopItems.find(i => i.id === over.id)
     if (!activeItem || !overItem) return
 
-    // site + site → 创建文件夹
-    if (activeItem.type === 'site' && overItem.type === 'site') {
-      createFolderFromSites(overItem.id, activeItem.id)
+    // 整理文件夹模式：合并操作
+    if (dragMode === 'folder') {
+      if (activeItem.type === 'site' && overItem.type === 'site') {
+        createFolderFromSites(overItem.id, activeItem.id)
+      } else if (activeItem.type === 'site' && overItem.type === 'folder') {
+        moveSiteToFolder(activeItem.id, overItem.id)
+      }
       return
     }
 
-    // site + folder → 加入文件夹
-    if (activeItem.type === 'site' && overItem.type === 'folder') {
-      moveSiteToFolder(activeItem.id, overItem.id)
-      return
-    }
-
-    // 同类排序
+    // 排序模式：换位
     const oldIndex = desktopItems.findIndex(i => i.id === active.id)
     const newIndex = desktopItems.findIndex(i => i.id === over.id)
     if (oldIndex === newIndex) return
@@ -130,10 +148,9 @@ export default function Desktop ({
     const newItems = [...desktopItems]
     const [moved] = newItems.splice(oldIndex, 1)
     newItems.splice(newIndex, 0, moved)
-    // 更新 order（创建新对象避免修改 state）
     const ordered = newItems.map((item, i) => ({ ...item, order: i }))
     updateOrder(ordered)
-  }, [desktopItems, createFolderFromSites, moveSiteToFolder, updateOrder])
+  }, [desktopItems, dragMode, createFolderFromSites, moveSiteToFolder, updateOrder])
 
   const handleAddSite = useCallback((data) => { addSite(data) }, [addSite])
   const handleUpdateSite = useCallback((id, patch) => { updateSite(id, patch) }, [updateSite])
@@ -180,7 +197,7 @@ export default function Desktop ({
 
   return (
     <div style={{ position: 'relative', minHeight: '100vh', overflow: 'hidden' }}>
-      <Background settings={settings} />
+      <Background settings={settings} bingRefreshKey={bingRefreshKey} />
 
       <DndContext
         sensors={sensors}
@@ -197,11 +214,21 @@ export default function Desktop ({
           flexDirection: 'column',
           overflowY: 'auto',
         }}>
-          <ClockHeader />
-          <SearchBar />
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 20,
+            padding: '24px 0 20px',
+          }}>
+            <ClockHeader />
+            <div style={{ flex: '0 1 440px', minWidth: 200 }}>
+              <SearchBar ref={searchRef} />
+            </div>
+            <Hitokoto />
+          </div>
 
-          <SortableContext items={sortableIds} strategy={rectSortingStrategy}>
-            <div style={{
+          <div
+            style={{
               flex: 1,
               display: 'grid',
               gridTemplateColumns: `repeat(${maxColumns}, minmax(0, 1fr))`,
@@ -209,21 +236,67 @@ export default function Desktop ({
               justifyItems: 'center',
               alignContent: 'start',
               width: '100%',
-            }}>
-              {desktopItems.map(item => (
-                <SortableItem key={item.id} id={item.id}>
-                  {({ dragHandleProps }) => {
-                    const isOver = overId === item.id && activeId !== item.id
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setContextMenu({ x: e.clientX, y: e.clientY })
+            }}
+          >
+            {dragMode === 'sort' ? (
+              <SortableContext items={sortableIds} strategy={rectSortingStrategy}>
+                {desktopItems.map(item => (
+                  <SortableItem key={item.id} id={item.id}>
+                    {({ dragHandleProps }) => {
+                      const isOver = overId === item.id && activeId !== item.id
+                      return (
+                      <div style={{
+                        outline: isOver ? '2px solid rgba(88,164,246,0.6)' : 'none',
+                        borderRadius: 16,
+                        transition: 'outline 0.15s',
+                        position: 'relative',
+                      }}>
+                        {item.type === 'folder' ? (
+                          <FolderItem
+                            folder={item}
+                            allSites={allSites}
+                            getSiteIcon={getSiteIcon}
+                            iconSize={iconSize}
+                            onOpen={handleOpenFolder}
+                            onEdit={handleEditFolder}
+                            onDissolve={handleDeleteFolder}
+                            onRename={handleRenameFolder}
+                            dragHandleProps={dragHandleProps}
+                          />
+                        ) : (
+                          <SiteItem
+                            site={item}
+                            icon={getSiteIcon(item)}
+                            iconSize={iconSize}
+                            onEdit={handleEditSite}
+                            onDelete={handleDeleteSite}
+                            dragHandleProps={dragHandleProps}
+                          />
+                        )}
+                      </div>
+                      )
+                    }}
+                  </SortableItem>
+                ))}
+              </SortableContext>
+            ) : (
+              desktopItems.map(item => (
+                <DroppableItem key={item.id} id={item.id}>
+                  {({ isOver, dragHandleProps }) => {
                     const activeIsSite = activeId && desktopItems.find(i => i.id === activeId)?.type === 'site'
-                    const willCreateFolder = isOver && activeIsSite && item.type === 'site'
+                    const canMerge = isOver && activeIsSite && (item.type === 'site' || item.type === 'folder')
                     return (
                     <div style={{
-                      outline: isOver ? '2px solid rgba(88,164,246,0.6)' : 'none',
+                      outline: canMerge ? '2px solid rgba(88,164,246,0.8)' : 'none',
                       borderRadius: 16,
                       transition: 'outline 0.15s',
                       position: 'relative',
                     }}>
-                      {willCreateFolder && (
+                      {canMerge && (
                         <div style={{
                           position: 'absolute',
                           top: -24,
@@ -239,7 +312,7 @@ export default function Desktop ({
                           pointerEvents: 'none',
                           boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
                         }}>
-                          合并为文件夹
+                          {item.type === 'folder' ? '加入文件夹' : '合并为文件夹'}
                         </div>
                       )}
                       {item.type === 'folder' ? (
@@ -267,11 +340,11 @@ export default function Desktop ({
                     </div>
                     )
                   }}
-                </SortableItem>
-              ))}
-              <AddButton iconSize={iconSize} onClick={() => { setEditSite(null); setAddDefaults(null); setAddOpen(true) }} />
-            </div>
-          </SortableContext>
+                </DroppableItem>
+              ))
+            )}
+            <AddButton iconSize={iconSize} onClick={() => { setEditSite(null); setAddDefaults(null); setAddOpen(true) }} />
+          </div>
         </div>
 
         <DragOverlay>
@@ -302,9 +375,79 @@ export default function Desktop ({
         </DragOverlay>
       </DndContext>
 
-      <div style={{ position: 'fixed', bottom: 16, right: 16, zIndex: 10 }}>
-        <ActionIcon icon={Settings} size="large" glass onClick={() => setSettingsOpen(true)} title="设置" />
+      <div style={{ position: 'fixed', bottom: 16, right: 16, zIndex: 10, display: 'flex', gap: 8 }}>
+        {settings.background.type === 'bing' && (
+          <Button
+            icon={<RefreshCw />}
+            size="large"
+            type="primary"
+            onClick={() => setBingRefreshKey(k => k + 1)}
+            title="换一张壁纸"
+          />
+        )}
+        <Button icon={<Settings />} size="large" type="primary" onClick={() => setSettingsOpen(true)} title="设置" />
       </div>
+
+      {/* 整理文件夹模式提示条 */}
+      {dragMode === 'folder' && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            background: 'rgba(88,164,246,0.95)',
+            color: '#fff',
+            textAlign: 'center',
+            padding: '8px 0',
+            fontSize: 14,
+            zIndex: 100,
+            cursor: 'pointer',
+            boxShadow: '0 2px 12px rgba(0,0,0,0.3)',
+          }}
+          onClick={() => setDragMode('sort')}
+        >
+          整理文件夹模式 — 拖动合并 · 点击退出
+        </div>
+      )}
+
+      {/* 右键菜单 */}
+      {contextMenu && (
+        <>
+          <div
+            style={{ position: 'fixed', inset: 0, zIndex: 99 }}
+            onClick={() => setContextMenu(null)}
+          />
+          <div style={{
+            position: 'fixed',
+            left: contextMenu.x,
+            top: contextMenu.y,
+            background: 'rgba(30,30,30,0.95)',
+            backdropFilter: 'blur(12px)',
+            borderRadius: 8,
+            padding: '4px 0',
+            minWidth: 140,
+            zIndex: 100,
+            boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
+          }}>
+            <div
+              style={{
+                padding: '8px 16px',
+                fontSize: 13,
+                color: '#fff',
+                cursor: 'pointer',
+                borderRadius: 6,
+                margin: '2px 4px',
+              }}
+              onMouseEnter={e => e.currentTarget.style.background = 'rgba(88,164,246,0.3)'}
+              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+              onClick={() => { setDragMode('folder'); setContextMenu(null) }}
+            >
+              整理文件夹
+            </div>
+          </div>
+        </>
+      )}
 
       <AddModal
         open={addOpen}
@@ -334,24 +477,25 @@ export default function Desktop ({
         onClose={() => setSettingsOpen(false)}
         updateBackground={updateBackground}
         updateLayout={updateLayout}
+        onImportBookmarks={addSites}
       />
 
       <Modal
-        open={!!renameFolder}
+        visible={!!renameFolder}
         title="重命名文件夹"
         onCancel={() => setRenameFolder(null)}
         onOk={handleRenameOk}
         okText="确定"
         cancelText="取消"
         width={320}
-        destroyOnHidden
+        destroyOnClose
       >
         <Input
           value={renameValue}
-          onChange={e => setRenameValue(e.target.value)}
-          onPressEnter={handleRenameOk}
+          onChange={v => setRenameValue(v)}
+          onEnterPress={handleRenameOk}
           placeholder="文件夹名称"
-          autoFocus
+          autofocus
         />
       </Modal>
     </div>

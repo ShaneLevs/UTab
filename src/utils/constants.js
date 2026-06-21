@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
     direction: 90,
     blur: 0,
     darkness: 20,
+    bingMode: 'daily',
   },
   layout: {
     iconSize: 64,

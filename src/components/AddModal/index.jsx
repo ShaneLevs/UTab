@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Modal, Input } from '@lobehub/ui'
+import { Modal, Input } from '@douyinfe/semi-ui-19'
 import { getDomainFromUrl, getSiteInfo } from '../../utils/favicon'
 import { loadLogo } from '../../utils/storage'
 import IconPicker from '../IconPicker'
@@ -152,15 +152,15 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
 
   return (
     <Modal
-      open={open}
+      visible={open}
       title={editSite ? '编辑网站' : '添加网站'}
       onCancel={onClose}
       onOk={handleOk}
       okText={fetching ? '获取中...' : (editSite ? '保存' : '添加')}
-      okButtonProps={{ loading: fetching }}
+      confirmLoading={fetching}
       cancelText="取消"
       width={480}
-      destroyOnHidden
+      destroyOnClose
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {/* 网址 */}
@@ -170,8 +170,8 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
             <Input
               placeholder="输入网站链接，如 github.com"
               value={url}
-              onChange={e => setUrl(e.target.value)}
-              onPressEnter={handleFetch}
+              onChange={v => setUrl(v)}
+              onEnterPress={handleFetch}
               style={{ flex: 1 }}
             />
             <button
@@ -181,9 +181,9 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
                 padding: '0 14px',
                 height: 32,
                 borderRadius: 6,
-                border: '1px solid var(--lobe-chat-border, rgba(0,0,0,0.12))',
-                background: 'var(--lobe-chat-background, #fff)',
-                color: 'var(--lobe-chat-text, #000)',
+                border: '1px solid var(--semi-color-border, rgba(0,0,0,0.12))',
+                background: 'var(--semi-color-bg-1, #fff)',
+                color: 'var(--semi-color-text-0, #000)',
                 cursor: url.trim() && !fetching ? 'pointer' : 'default',
                 opacity: url.trim() && !fetching ? 1 : 0.5,
                 fontSize: 13,
@@ -201,7 +201,7 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
           <Input
             placeholder="网站名称（留空自动获取）"
             value={name}
-            onChange={e => setName(e.target.value)}
+            onChange={v => setName(v)}
           />
         </div>
 
@@ -215,23 +215,23 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
                   width: 56,
                   height: 56,
                   borderRadius: 12,
-                  border: '2px dashed rgba(0,0,0,0.15)',
+                  border: '2px dashed var(--semi-color-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  background: 'rgba(0,0,0,0.02)',
+                  background: 'var(--semi-color-fill-0)',
                   cursor: 'pointer',
                   flexShrink: 0,
                   transition: 'border-color 0.2s',
                   overflow: 'hidden',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = '#58a4f6' }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(0,0,0,0.15)' }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--semi-color-primary)' }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--semi-color-border)' }}
               >
                 {getPreviewSrc() ? (
                   <img src={getPreviewSrc()} alt="icon" style={{ width: 36, height: 36, objectFit: 'contain' }} />
                 ) : (
-                  <span style={{ color: 'rgba(0,0,0,0.25)', fontSize: 12 }}>选择</span>
+                  <span style={{ color: 'var(--semi-color-text-3)', fontSize: 12 }}>选择</span>
                 )}
               </div>
             </IconPicker>
@@ -239,9 +239,9 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
               <Input
                 placeholder="留空自动获取网站图标"
                 value={icon.startsWith('data:') ? '(已获取图标)' : icon}
-                onChange={e => setIcon(e.target.value)}
+                onChange={v => setIcon(v)}
               />
-              <div style={{ marginTop: 4, fontSize: 11, color: 'rgba(0,0,0,0.35)' }}>
+              <div style={{ marginTop: 4, fontSize: 11, color: 'var(--semi-color-text-3)' }}>
                 点击左侧图标可从 iconfont 搜索
               </div>
             </div>

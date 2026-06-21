@@ -33,37 +33,27 @@ function ClockHeader () {
   const hour = now.getHours()
 
   return (
-    <div
-      style={{
-        textAlign: 'center',
-        padding: '36px 0 24px',
-        userSelect: 'none',
-      }}
-    >
-      <div
-        style={{
-          fontSize: 52,
-          fontWeight: 300,
-          color: '#fff',
-          letterSpacing: '0.02em',
-          lineHeight: 1,
-          textShadow: '0 2px 16px rgba(0,0,0,0.4)',
-          fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif',
-          fontVariantNumeric: 'tabular-nums',
-        }}
-      >
+    <div style={{ userSelect: 'none', whiteSpace: 'nowrap' }}>
+      <div style={{
+        fontSize: 28,
+        fontWeight: 300,
+        color: '#fff',
+        letterSpacing: '0.02em',
+        lineHeight: 1,
+        textShadow: '0 2px 16px rgba(0,0,0,0.4)',
+        fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif',
+        fontVariantNumeric: 'tabular-nums',
+      }}>
         {formatTime(now)}
       </div>
-      <div
-        style={{
-          marginTop: 8,
-          fontSize: 14,
-          fontWeight: 400,
-          color: 'rgba(255,255,255,0.55)',
-          letterSpacing: '0.06em',
-          textShadow: '0 1px 4px rgba(0,0,0,0.3)',
-        }}
-      >
+      <div style={{
+        marginTop: 2,
+        fontSize: 12,
+        fontWeight: 400,
+        color: 'rgba(255,255,255,0.55)',
+        letterSpacing: '0.06em',
+        textShadow: '0 1px 4px rgba(0,0,0,0.3)',
+      }}>
         {getGreeting(hour)}，{formatDate(now)}
       </div>
     </div>

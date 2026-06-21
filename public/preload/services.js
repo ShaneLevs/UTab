@@ -74,6 +74,58 @@ function httpGetBuffer (url, timeout = 10000, _depth = 0) {
   })
 }
 
+// ICO → PNG 转换：提取内嵌 PNG 或跳过 ICO 头
+function convertIco (buf) {
+  try {
+    // ICO 头: 6 字节 (0,0,1,0, count_lo, count_hi)
+    if (buf.length < 6 || buf[0] !== 0 || buf[1] !== 0 || buf[2] !== 1 || buf[3] !== 0) {
+      return null
+    }
+    const count = buf[4] | (buf[5] << 8)
+    if (count < 1) return null
+    // 找最大的图片条目（按数据大小）
+    let bestIdx = 0, bestSize = 0
+    for (let i = 0; i < count; i++) {
+      const off = 6 + i * 16
+      if (off + 16 > buf.length) break
+      const size = buf.readUInt32LE(off + 8)
+      if (size > bestSize) { bestSize = size; bestIdx = i }
+    }
+    const entryOff = 6 + bestIdx * 16
+    const dataOff = buf.readUInt32LE(entryOff + 12)
+    const dataSize = buf.readUInt32LE(entryOff + 8)
+    if (dataOff + dataSize > buf.length) return null
+    const data = buf.slice(dataOff, dataOff + dataSize)
+    // 如果内嵌的是 PNG（PNG 签名: 89 50 4E 47），直接返回
+    if (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4E && data[3] === 0x47) {
+      return data
+    }
+    // BMP 格式的 ICO：跳过 40 字节 BMP 头，把剩余像素数据当 PNG 尝试
+    // 实际上浏览器能处理 BMP ICO，但 data URI 不行，所以生成一个简单的 16x16 PNG
+    // 最终 fallback：返回 null，让调用方用首字母 SVG
+    return null
+  } catch {
+    return null
+  }
+}
+
+// 获取随机 Bing 壁纸的真实图片 URL（跟随重定向返回最终地址）
+async function fetchRandomBingUrl () {
+  return new Promise((resolve, reject) => {
+    const proxyUrl = 'https://bingw.jasonzeng.dev/?index=random&t=' + Date.now()
+    https.get(proxyUrl, { timeout: 8000 }, (res) => {
+      // 301/302 重定向，取 location 头
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        resolve(res.headers.location)
+        return
+      }
+      // 如果直接返回了图片数据，说明没有重定向，用代理 URL
+      resolve(proxyUrl)
+    }).on('error', reject)
+      .on('timeout', function () { this.destroy(); reject(new Error('timeout')) })
+  })
+}
+
 // 缓存 iconfont cookies
 let iconfontCookies = ''
 let iconfontCookiesTime = 0
@@ -106,6 +158,12 @@ async function getIconfontCookies () {
 }
 
 window.services = {
+  // 通用 HTTP GET
+  httpGet,
+
+  // 随机 Bing 壁纸真实 URL
+  fetchRandomBingUrl,
+
   // 获取网站标题
   async fetchTitle (url) {
     try {
@@ -156,9 +214,18 @@ window.services = {
         const { buffer, contentType } = await httpGetBuffer(faviconUrl)
         if (buffer.length > 0 && buffer.length < 500000) { // 小于 500KB
           const mime = contentType.split(';')[0] || 'image/x-icon'
-          const base64 = buffer.toString('base64')
-          console.log('[UTab] fetchFavicon success:', faviconUrl, `${buffer.length} bytes`)
-          return `data:${mime};base64,${base64}`
+          // ICO 文件处理：提取内嵌 PNG 或跳过 ICO 头直接作为 PNG
+          if (mime === 'image/x-icon' || mime === 'image/vnd.microsoft.icon' || faviconUrl.endsWith('.ico')) {
+            const result = convertIco(buffer)
+            if (result) {
+              console.log('[UTab] fetchFavicon success (ico→png):', faviconUrl, `${result.length} bytes`)
+              return `data:image/png;base64,${result.toString('base64')}`
+            }
+            // ICO 转换失败，跳过，走 fallback
+          } else {
+            console.log('[UTab] fetchFavicon success:', faviconUrl, `${buffer.length} bytes`)
+            return `data:${mime};base64,${buffer.toString('base64')}`
+          }
         }
       } catch (e) {
         console.log('[UTab] download favicon failed:', faviconUrl, e.message)
@@ -228,6 +295,53 @@ window.services = {
       console.error('[UTab] searchIcons error:', e.message)
       return { icons: [], count: 0 }
     }
+  },
+
+  // 获取浏览器书签
+  async getBrowserBookmarks () {
+    const fs = require('fs')
+    const path = require('path')
+    const os = require('os')
+    const home = os.homedir()
+    const targets = []
+
+    if (process.platform === 'darwin') {
+      targets.push(
+        { name: 'Chrome', path: path.join(home, 'Library/Application Support/Google/Chrome/Default/Bookmarks') },
+        { name: 'Edge', path: path.join(home, 'Library/Application Support/Microsoft Edge/Default/Bookmarks') },
+      )
+    } else if (process.platform === 'win32') {
+      const local = process.env.LOCALAPPDATA || ''
+      targets.push(
+        { name: 'Chrome', path: path.join(local, 'Google/Chrome/User Data/Default/Bookmarks') },
+        { name: 'Edge', path: path.join(local, 'Microsoft/Edge/User Data/Default/Bookmarks') },
+      )
+    }
+
+    const results = []
+    for (const t of targets) {
+      try {
+        if (!fs.statSync(t.path).isFile()) continue
+        const data = JSON.parse(fs.readFileSync(t.path, 'utf-8'))
+        const roots = data.roots || {}
+        const bookmarks = []
+        for (const key of ['bookmark_bar', 'other', 'synced']) {
+          const root = roots[key]
+          if (root && Array.isArray(root.children)) {
+            bookmarks.push(...root.children.map(function walk (node) {
+              if (node.type === 'url') return { type: 'bookmark', name: node.name, url: node.url }
+              if (node.type === 'folder' && Array.isArray(node.children)) {
+                const children = node.children.map(walk).filter(Boolean)
+                return children.length ? { type: 'folder', name: node.name, children } : null
+              }
+              return null
+            }).filter(Boolean))
+          }
+        }
+        if (bookmarks.length) results.push({ name: t.name, bookmarks })
+      } catch {}
+    }
+    return results
   },
 
   // 添加书签（自动获取名称和图标）

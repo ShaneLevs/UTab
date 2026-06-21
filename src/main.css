@@ -11,6 +11,8 @@ html, body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color: var(--semi-color-text-0);
+  background-color: var(--semi-color-bg-0);
 }
 
 #root {
@@ -67,16 +69,34 @@ html, body {
   color: #fff;
 }
 
-/* IconPicker 遮罩层 — 阻止底层 antd Modal 的鼠标事件 */
-.icon-picker-overlay {
-  pointer-events: auto !important;
+
+/* 原生 range input 暗色样式 */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--semi-color-fill-2);
+  outline: none;
 }
 
-/* 当 IconPicker 打开时，给 body 加标记，阻止底层 Modal 的交互 */
-body.icon-picker-open .ant-modal-wrap {
-  pointer-events: none !important;
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--semi-color-primary);
+  cursor: pointer;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
 }
 
-body.icon-picker-open .ant-modal-mask {
-  pointer-events: none !important;
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  opacity: 0.5;
 }
