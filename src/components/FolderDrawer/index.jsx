@@ -1,20 +1,50 @@
 import { useMemo, useCallback, useState, useEffect, useRef } from 'react'
-import { X, Pencil } from 'lucide-react'
+import { X, Pencil, Trash2, FolderOutput } from 'lucide-react'
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+import { SortableContext, useSortable, rectSortingStrategy, arrayMove } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { fallbackIcon } from '../../utils/icon'
+import { useTheme } from '../../hooks/useTheme'
+import MenuItem from '../common/MenuItem'
 
-function isDarkMode () {
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
-}
+function SortableSiteItem ({ site, faviconUrl, itemSize, c, onClick, onContextMenu }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: site.id })
 
-function useTheme () {
-  const [dark, setDark] = useState(isDarkMode)
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const handler = (e) => setDark(e.matches)
-    mq.addEventListener('change', handler)
-    return () => mq.removeEventListener('change', handler)
-  }, [])
-  return dark
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
+        zIndex: isDragging ? 10 : 'auto',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+        padding: '6px 2px', cursor: 'grab', borderRadius: 10,
+        width: itemSize + 16,
+      }}
+    >
+      <img
+        src={faviconUrl} alt={site.name}
+        style={{
+          width: itemSize, height: itemSize, objectFit: 'contain',
+          borderRadius: itemSize * 0.2, filter: c.iconFilter,
+        }}
+        onError={(e) => { e.target.src = fallbackIcon(site.name) }}
+      />
+      <span style={{
+        fontSize: 11, color: '#fff', textAlign: 'center',
+        maxWidth: itemSize + 12, overflow: 'hidden',
+        textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.2,
+        textShadow: '0 1px 4px rgba(0,0,0,0.8), 0 0 8px rgba(0,0,0,0.4)',
+      }}>
+        {site.name}
+      </span>
+    </div>
+  )
 }
 
 export default function FolderModal ({
@@ -31,10 +61,27 @@ export default function FolderModal ({
 }) {
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
+  const [contextMenu, setContextMenu] = useState(null) // { x, y, site } | null
   const nameInputRef = useRef(null)
+  const contextMenuRef = useRef(null)
   const dark = useTheme()
 
-  // 颜色 token
+  // 点击外部关闭右键菜单
+  useEffect(() => {
+    if (!contextMenu) return
+    const handler = (e) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target)) {
+        setContextMenu(null)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [contextMenu])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  )
+
   const c = {
     bg: dark ? 'rgba(28,28,28,0.95)' : 'rgba(255,255,255,0.95)',
     bgHover: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
@@ -77,9 +124,21 @@ export default function FolderModal ({
     window.utools.shellOpenExternal(site.url)
   }, [])
 
+  const handleDragEnd = useCallback((event) => {
+    const { active, over } = event
+    if (!over || active.id === over.id || !folder) return
+    const oldIndex = folderSites.findIndex(s => s.id === active.id)
+    const newIndex = folderSites.findIndex(s => s.id === over.id)
+    if (oldIndex === -1 || newIndex === -1) return
+    const reordered = arrayMove(folderSites, oldIndex, newIndex)
+    onUpdateFolder?.(folder.id, { children: reordered })
+  }, [folder, folderSites, onUpdateFolder])
+
   if (!open || !folder) return null
 
-  const itemSize = Math.min(iconSize, 52)
+  const itemSize = Math.min(iconSize, 60)
+  const sortableIds = folderSites.map(s => s.id)
+  const gridCols = 6
 
   return (
     <div style={{
@@ -90,16 +149,14 @@ export default function FolderModal ({
       alignItems: 'center',
       justifyContent: 'center',
     }}>
-      {/* 遮罩 */}
       <div
         style={{ position: 'absolute', inset: 0, background: c.overlay, backdropFilter: 'blur(6px)' }}
         onClick={onClose}
       />
-      {/* 弹窗 */}
       <div style={{
         position: 'relative',
         zIndex: 1,
-        width: 400,
+        width: (itemSize + 16) * gridCols + 40 + 16,
         maxHeight: '70vh',
         background: c.bg,
         backdropFilter: 'blur(24px)',
@@ -182,49 +239,40 @@ export default function FolderModal ({
         {/* 内容 */}
         <div style={{ flex: 1, overflow: 'auto', padding: '16px 20px 20px' }}>
           {folderSites.length > 0 ? (
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: `repeat(auto-fill, minmax(${itemSize + 16}px, 1fr))`,
-              gap: 8,
-              justifyItems: 'center',
-            }}>
-              {folderSites.map(site => {
-                const faviconUrl = getSiteIcon(site) || fallbackIcon(site.name)
-                return (
-                  <div
-                    key={site.id}
-                    onClick={() => handleOpenSite(site)}
-                    onContextMenu={(e) => {
-                      e.preventDefault()
-                      onRemoveFromFolder?.(site.id)
-                    }}
-                    style={{
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                      padding: '6px 2px', cursor: 'pointer', borderRadius: 10,
-                      transition: 'background 0.15s', width: itemSize + 16,
-                    }}
-                    onMouseEnter={e => { e.currentTarget.style.background = c.bgHover }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
-                  >
-                    <img
-                      src={faviconUrl} alt={site.name}
-                      style={{
-                        width: itemSize, height: itemSize, objectFit: 'contain',
-                        borderRadius: itemSize * 0.2, filter: c.iconFilter,
-                      }}
-                      onError={e => { e.target.src = fallbackIcon(site.name) }}
-                    />
-                    <span style={{
-                      fontSize: 11, color: c.textSecondary, textAlign: 'center',
-                      maxWidth: itemSize + 12, overflow: 'hidden',
-                      textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.2,
-                    }}>
-                      {site.name}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+              <SortableContext items={sortableIds} strategy={rectSortingStrategy}>
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${gridCols}, ${itemSize + 16}px)`,
+                  gap: 8,
+                  justifyContent: 'center',
+                }}>
+                  {folderSites.map(site => {
+                    const iconSrc = getSiteIcon(site)
+                    const faviconUrl = iconSrc || fallbackIcon(site.name)
+                    return (
+                      <SortableSiteItem
+                        key={site.id}
+                        site={site}
+                        faviconUrl={faviconUrl}
+                        itemSize={itemSize}
+                        c={c}
+                        onClick={() => handleOpenSite(site)}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          let x = e.clientX
+                          let y = e.clientY
+                          if (x + 160 > window.innerWidth) x = window.innerWidth - 168
+                          if (y + 100 > window.innerHeight) y = window.innerHeight - 108
+                          setContextMenu({ x, y, site })
+                        }}
+                      />
+                    )
+                  })}
+                </div>
+              </SortableContext>
+            </DndContext>
           ) : (
             <div style={{
               textAlign: 'center', padding: '32px 0',
@@ -241,15 +289,44 @@ export default function FolderModal ({
           borderTop: `1px solid ${c.borderLight}`,
           fontSize: 11, color: c.textMuted, textAlign: 'center',
         }}>
-          左键打开 · 右键移出 · 点击名称重命名
+          左键打开 · 右键菜单 · 拖拽排序
         </div>
       </div>
-      <style>{`
-        @keyframes modalIn {
-          from { opacity: 0; transform: scale(0.95) translateY(8px); }
-          to { opacity: 1; transform: scale(1) translateY(0); }
-        }
-      `}</style>
+
+      {/* 右键菜单 */}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          style={{
+            position: 'fixed',
+            left: contextMenu.x,
+            top: contextMenu.y,
+            zIndex: 1100,
+            background: 'rgba(30,30,30,0.95)',
+            backdropFilter: 'blur(24px) saturate(1.5)',
+            WebkitBackdropFilter: 'blur(24px) saturate(1.5)',
+            borderRadius: 12,
+            border: '1px solid rgba(255,255,255,0.1)',
+            boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
+            padding: '4px',
+            minWidth: 150,
+            animation: 'contextMenuIn 0.15s ease-out',
+          }}
+        >
+          <MenuItem icon={Pencil} label="编辑" onClick={() => {
+            setContextMenu(null)
+            onEditSite?.(contextMenu.site)
+          }} />
+          <MenuItem icon={FolderOutput} label="移出文件夹" onClick={() => {
+            onRemoveFromFolder?.(contextMenu.site.id)
+            setContextMenu(null)
+          }} />
+          <MenuItem icon={Trash2} label="删除" danger onClick={() => {
+            onDeleteSite?.(contextMenu.site.id)
+            setContextMenu(null)
+          }} />
+        </div>
+      )}
     </div>
   )
 }

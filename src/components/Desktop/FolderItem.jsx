@@ -1,43 +1,28 @@
-import { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react'
+import { memo, useMemo, useCallback, useState } from 'react'
 import { FolderInput, Pencil } from 'lucide-react'
 import { fallbackIcon } from '../../utils/icon'
+import { useContextMenu } from '../../hooks/useContextMenu'
 import MenuItem from '../common/MenuItem'
 
 function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, onDissolve, onRename, dragHandleProps }) {
   const [hovered, setHovered] = useState(false)
-  const [menuPos, setMenuPos] = useState(null)
-  const menuRef = useRef(null)
+  const { menuPos, menuRef, openMenu, closeMenu } = useContextMenu()
 
-  // 取前 4 个子项的图标
   const thumbnails = useMemo(() => {
     return (folder.children || [])
       .slice(0, 4)
-      .map(site => getSiteIcon(site) || fallbackIcon(site.name))
+      .map(site => ({
+        src: getSiteIcon(site),
+        name: site.name,
+      }))
   }, [folder.children, getSiteIcon])
 
   const handleClick = useCallback((e) => {
     e.preventDefault()
     e.stopPropagation()
-    setMenuPos(null)
+    closeMenu()
     onOpen?.(folder)
   }, [folder, onOpen])
-
-  const handleContextMenu = useCallback((e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setMenuPos({ x: e.clientX, y: e.clientY })
-  }, [])
-
-  useEffect(() => {
-    if (!menuPos) return
-    const handler = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setMenuPos(null)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [menuPos])
 
   const fontSize = Math.max(10, iconSize / 6)
   const thumbSize = iconSize * 0.38
@@ -62,12 +47,10 @@ function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, 
         position: 'relative',
       }}
       onClick={handleClick}
-      onContextMenu={handleContextMenu}
+      onContextMenu={openMenu}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-
-      {/* 文件夹图标 — 方框 + 内部 2x2 网格 */}
       <div
         style={{
           width: iconSize,
@@ -92,10 +75,10 @@ function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, 
       >
         {thumbnails.length > 0 ? (
           <>
-            {thumbnails.map((src, i) => (
+            {thumbnails.map((item, i) => (
               <img
                 key={i}
-                src={src}
+                src={item.src || fallbackIcon(item.name)}
                 alt=""
                 style={{
                   width: thumbSize,
@@ -103,7 +86,7 @@ function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, 
                   objectFit: 'contain',
                   borderRadius: thumbSize * 0.18,
                 }}
-                onError={e => { e.target.src = fallbackIcon('?') }}
+                onError={(e) => { e.target.src = fallbackIcon(item.name) }}
               />
             ))}
             {Array.from({ length: 4 - thumbnails.length }).map((_, i) => (
@@ -125,7 +108,6 @@ function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, 
         )}
       </div>
 
-      {/* 名称 */}
       <span
         style={{
           color: 'rgba(255,255,255,0.9)',
@@ -137,7 +119,7 @@ function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, 
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
-          textShadow: '0 1px 3px rgba(0,0,0,0.7)',
+          textShadow: '0 1px 4px rgba(0,0,0,0.8), 0 0 8px rgba(0,0,0,0.4)',
         }}
       >
         {folder.name}
@@ -166,12 +148,12 @@ function FolderItem ({ folder, allSites, getSiteIcon, iconSize, onOpen, onEdit, 
         <MenuItem
           icon={FolderInput}
           label="解散文件夹"
-          onClick={() => { setMenuPos(null); onDissolve?.(folder.id) }}
+          onClick={() => { closeMenu(); onDissolve?.(folder.id) }}
         />
         <MenuItem
           icon={Pencil}
           label="重命名"
-          onClick={() => { setMenuPos(null); onRename?.(folder) }}
+          onClick={() => { closeMenu(); onRename?.(folder) }}
         />
       </div>
     )}

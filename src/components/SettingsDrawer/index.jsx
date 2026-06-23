@@ -1,8 +1,9 @@
-import { useState, useCallback } from 'react'
-import { SideSheet, Tabs } from '@douyinfe/semi-ui-19'
-import { Palette, LayoutGrid, Download } from 'lucide-react'
+import { useState, useCallback, useRef } from 'react'
+import { SideSheet, Tabs, Toast } from '@douyinfe/semi-ui-19'
+import { Palette, LayoutGrid, Download, Upload, FileDown, ListPlus } from 'lucide-react'
 import { PRESET_GRADIENTS, PRESET_SOLID_COLORS } from '../../utils/constants'
 import { detectBrowsers } from '../../utils/browserBookmarks'
+import { exportBookmarks, importBookmarks } from '../../utils/storage'
 
 function SliderInput ({ min, max, step, value, onChange }) {
   return (
@@ -42,10 +43,44 @@ export default function SettingsDrawer ({
   updateBackground,
   updateLayout,
   onImportBookmarks,
+  onRefresh,
+  onBatchAddOpen,
+  removeCollectedWallpaper,
+  collectedList = [],
 }) {
   const { background, layout } = settings
   const [importOpen, setImportOpen] = useState(false)
   const [browsers, setBrowsers] = useState([])
+  const fileInputRef = useRef(null)
+
+  const handleExport = useCallback(() => {
+    const json = exportBookmarks()
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `utab-bookmarks-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    Toast.success('导出成功')
+  }, [])
+
+  const handleImportFile = useCallback((e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const result = importBookmarks(ev.target.result, true)
+      if (result.success) {
+        Toast.success(`导入成功，共 ${result.count} 项`)
+        onRefresh?.()
+      } else {
+        Toast.error(result.error)
+      }
+    }
+    reader.readAsText(file)
+    e.target.value = ''
+  }, [onRefresh])
 
   const handleOpenImport = useCallback(async () => {
     const list = await detectBrowsers()
@@ -58,6 +93,7 @@ export default function SettingsDrawer ({
     { key: 'solid', label: '纯色' },
     { key: 'bing', label: '必应壁纸' },
     { key: 'local', label: '本地图片' },
+    ...(collectedList.length > 0 ? [{ key: 'collected', label: '收藏' }] : []),
   ]
 
   const handleBgTypeChange = useCallback((type) => {
@@ -68,9 +104,12 @@ export default function SettingsDrawer ({
       value = PRESET_SOLID_COLORS[0]
     } else if (type === 'bing') {
       value = ''
+    } else if (type === 'collected') {
+      // 自动选中第一个收藏壁纸
+      value = collectedList.length > 0 ? collectedList[0].url : ''
     }
     updateBackground({ type, value })
-  }, [background.value, updateBackground])
+  }, [background.value, updateBackground, collectedList])
 
   return (
     <SideSheet
@@ -78,7 +117,7 @@ export default function SettingsDrawer ({
       onCancel={onClose}
       title="设置"
       placement="right"
-      width={360}
+      width={420}
     >
       <div className="settings-content">
         {/* 背景设置 */}
@@ -154,26 +193,36 @@ export default function SettingsDrawer ({
 
           {background.type === 'local' && (
             <div className="settings-field">
-              <label className="settings-label">选择图片</label>
+              <label className="settings-label">图片地址</label>
               <input
-                type="file"
-                accept="image/*"
-                className="settings-file"
-                onChange={e => {
-                  const file = e.target.files?.[0]
-                  if (!file) return
-                  const reader = new FileReader()
-                  reader.onload = (ev) => updateBackground({ value: ev.target.result })
-                  reader.readAsDataURL(file)
-                }}
+                className="settings-input"
+                type="text"
+                value={background.value || ''}
+                onChange={e => updateBackground({ value: e.target.value })}
+                placeholder="输入图片 URL 或本地路径"
               />
-              {background.value && (
-                <img
-                  src={background.value}
-                  alt="preview"
-                  className="settings-preview"
-                />
-              )}
+              <button
+                onClick={() => {
+                  const files = window.utools.showOpenDialog({
+                    filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] }],
+                    properties: ['openFile'],
+                  })
+                  if (files?.[0]) {
+                    updateBackground({ value: files[0] })
+                  }
+                }}
+                style={{
+                  width: '100%', padding: '8px 0', borderRadius: 8, marginTop: 8,
+                  border: '1px solid var(--semi-color-border)',
+                  background: 'var(--semi-color-fill-0)',
+                  color: 'var(--semi-color-text-1)', fontSize: 13,
+                  cursor: 'pointer', transition: 'all 0.15s',
+                }}
+                onMouseEnter={e => { e.currentTarget.style.background = 'var(--semi-color-fill-1)' }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'var(--semi-color-fill-0)' }}
+              >
+                选择本地图片
+              </button>
             </div>
           )}
 
@@ -210,6 +259,40 @@ export default function SettingsDrawer ({
             </div>
           )}
 
+          {background.type === 'collected' && collectedList.length > 0 && (
+            <div className="settings-field">
+              <label className="settings-label">收藏的壁纸（{collectedList.length}/10）</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                {collectedList.map((wp) => (
+                  <div key={wp.url} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden' }}>
+                    <img
+                      src={wp.url}
+                      alt=""
+                      style={{
+                        width: '100%', height: 60, objectFit: 'cover', display: 'block', cursor: 'pointer',
+                        border: background.value === wp.url ? '2px solid var(--semi-color-primary)' : '2px solid transparent',
+                        borderRadius: 8,
+                      }}
+                      onClick={() => updateBackground({ type: 'collected', value: wp.url })}
+                    />
+                    <button
+                      onClick={() => removeCollectedWallpaper?.(wp.url)}
+                      style={{
+                        position: 'absolute', top: 4, right: 4,
+                        width: 20, height: 20, borderRadius: '50%',
+                        border: 'none', background: 'rgba(0,0,0,0.6)',
+                        color: '#fff', fontSize: 12, cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="settings-field">
             <label className="settings-label">模糊程度</label>
             <p className="settings-desc">背景高斯模糊，0 为不模糊</p>
@@ -233,7 +316,7 @@ export default function SettingsDrawer ({
           <div className="settings-field">
             <label className="settings-label">图标大小</label>
             <p className="settings-desc">调整桌面图标的尺寸</p>
-            <SliderInput min={40} max={120} step={4} value={layout.iconSize} onChange={v => updateLayout({ iconSize: v })} />
+            <SliderInput min={40} max={80} step={4} value={layout.iconSize} onChange={v => updateLayout({ iconSize: v })} />
           </div>
 
           <div className="settings-field">
@@ -243,11 +326,32 @@ export default function SettingsDrawer ({
           </div>
         </div>
 
-        {/* 导入书签 */}
+        {/* 书签管理 */}
         <div className="settings-section">
           <div className="settings-section-header">
             <Download size={16} />
-            <span>导入书签</span>
+            <span>书签管理</span>
+          </div>
+          <div className="settings-field">
+            <button
+              onClick={() => { onBatchAddOpen?.(); onClose() }}
+              style={{
+                width: '100%', padding: '8px 0', borderRadius: 8,
+                border: '1px solid var(--semi-color-border)',
+                background: 'var(--semi-color-fill-0)',
+                color: 'var(--semi-color-text-1)', fontSize: 13,
+                cursor: 'pointer', transition: 'all 0.15s',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--semi-color-fill-1)' }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'var(--semi-color-fill-0)' }}
+            >
+              <ListPlus size={14} />
+              批量添加
+            </button>
+            <p className="settings-desc" style={{ marginTop: 4 }}>
+              一次输入多个链接，自动解析名称和图标
+            </p>
           </div>
           <div className="settings-field">
             <button
@@ -268,6 +372,52 @@ export default function SettingsDrawer ({
               检测 Chrome / Edge 的书签，手动选择导入
             </p>
           </div>
+
+          {/* 导出/导入 JSON */}
+          <div className="settings-field" style={{ marginTop: 16, display: 'flex', gap: 8 }}>
+            <button
+              onClick={handleExport}
+              style={{
+                flex: 1, padding: '6px 0', borderRadius: 8,
+                border: '1px solid var(--semi-color-border)',
+                background: 'var(--semi-color-fill-0)',
+                color: 'var(--semi-color-text-1)', fontSize: 13,
+                cursor: 'pointer', transition: 'all 0.15s',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--semi-color-fill-1)' }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'var(--semi-color-fill-0)' }}
+            >
+              <FileDown size={14} />
+              导出
+            </button>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                flex: 1, padding: '6px 0', borderRadius: 8,
+                border: '1px solid var(--semi-color-border)',
+                background: 'var(--semi-color-fill-0)',
+                color: 'var(--semi-color-text-1)', fontSize: 13,
+                cursor: 'pointer', transition: 'all 0.15s',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--semi-color-fill-1)' }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'var(--semi-color-fill-0)' }}
+            >
+              <Upload size={14} />
+              导入
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              style={{ display: 'none' }}
+              onChange={handleImportFile}
+            />
+          </div>
+          <p className="settings-desc" style={{ marginTop: 4 }}>
+            导出为 JSON 文件，可在其他设备导入恢复
+          </p>
         </div>
       </div>
 

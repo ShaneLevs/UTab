@@ -152,7 +152,7 @@ async function getIconfontCookies () {
     }
     return iconfontCookies
   } catch (e) {
-    console.error('[UTab] getIconfontCookies error:', e.message)
+    // getIconfontCookies failed, return empty cookies
     return ''
   }
 }
@@ -171,7 +171,6 @@ window.services = {
       const match = data.match(/<title[^>]*>([^<]+)<\/title>/i)
       return match ? match[1].trim() : ''
     } catch (e) {
-      console.error('[UTab] fetchTitle error:', e.message)
       return ''
     }
   },
@@ -201,7 +200,7 @@ window.services = {
           }
         }
       } catch (e) {
-        console.log('[UTab] fetchFavicon from HTML failed:', e.message)
+        // fetchFavicon from HTML failed, walk to /favicon.ico
       }
 
       // 策略2：尝试 /favicon.ico
@@ -218,17 +217,15 @@ window.services = {
           if (mime === 'image/x-icon' || mime === 'image/vnd.microsoft.icon' || faviconUrl.endsWith('.ico')) {
             const result = convertIco(buffer)
             if (result) {
-              console.log('[UTab] fetchFavicon success (ico→png):', faviconUrl, `${result.length} bytes`)
               return `data:image/png;base64,${result.toString('base64')}`
             }
             // ICO 转换失败，跳过，走 fallback
           } else {
-            console.log('[UTab] fetchFavicon success:', faviconUrl, `${buffer.length} bytes`)
             return `data:${mime};base64,${buffer.toString('base64')}`
           }
         }
       } catch (e) {
-        console.log('[UTab] download favicon failed:', faviconUrl, e.message)
+        // download favicon failed, walk to fallback
       }
 
       // 策略3：最终兜底 — 生成一个带首字母的 SVG
@@ -237,8 +234,7 @@ window.services = {
       const color = colors[letter.charCodeAt(0) % colors.length]
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="${color}"/><text x="64" y="64" text-anchor="middle" dominant-baseline="central" fill="white" font-size="64" font-family="-apple-system,sans-serif" font-weight="500">${letter}</text></svg>`
       return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
-    } catch (e) {
-      console.error('[UTab] fetchFavicon error:', e.message)
+    } catch {
       return ''
     }
   },
@@ -291,8 +287,7 @@ window.services = {
         })),
         count: result.data?.count || 0,
       }
-    } catch (e) {
-      console.error('[UTab] searchIcons error:', e.message)
+    } catch {
       return { icons: [], count: 0 }
     }
   },
@@ -344,37 +339,25 @@ window.services = {
     return results
   },
 
-  // 添加书签（自动获取名称和图标）
-  async addBookmark (url) {
+  // 读取本地图片文件，返回 data URI
+  readFileAsDataUri (filePath) {
     try {
-      let normalizedUrl = url.trim()
-      if (!/^https?:\/\//i.test(normalizedUrl)) normalizedUrl = 'https://' + normalizedUrl
-
-      // 并行获取名称和图标
-      const [title, favicon] = await Promise.allSettled([
-        this.fetchTitle(normalizedUrl),
-        this.fetchFavicon(normalizedUrl),
-      ])
-
-      const name = (title.status === 'fulfilled' && title.value) || new URL(normalizedUrl).hostname.replace(/^www\./, '')
-      const icon = (favicon.status === 'fulfilled' && favicon.value) || ''
-
-      // 存入数据库
-      const id = `site/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-      const existing = window.utools.db.allDocs('site/') || []
-      const doc = {
-        _id: id,
-        type: 'site',
-        order: existing.length,
-        url: normalizedUrl,
-        name,
-        icon,
+      const fs = require('fs')
+      const path = require('path')
+      if (!fs.existsSync(filePath)) return null
+      const buffer = fs.readFileSync(filePath)
+      const ext = path.extname(filePath).toLowerCase()
+      const mimeMap = {
+        '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+        '.png': 'image/png', '.gif': 'image/gif',
+        '.webp': 'image/webp', '.svg': 'image/svg+xml',
+        '.bmp': 'image/bmp',
       }
-      const result = window.utools.db.put(doc)
-      return result.ok ? doc : null
-    } catch (e) {
-      console.error('[UTab] addBookmark error:', e.message)
+      const mime = mimeMap[ext] || 'image/png'
+      return `data:${mime};base64,${buffer.toString('base64')}`
+    } catch {
       return null
     }
-  }
+  },
+
 }

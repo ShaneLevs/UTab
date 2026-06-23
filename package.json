@@ -2,7 +2,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "lint": "standard --fix 'src/**/*.{js,jsx}'"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

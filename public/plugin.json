@@ -1,4 +1,5 @@
 {
+  "version": "1.0.0",
   "main": "index.html",
   "preload": "preload/services.js",
   "logo": "logo.png",
@@ -49,14 +50,15 @@
           "type": "window",
           "match": {
             "app": [
-              "Google Chrome",
-              "Safari",
-              "Firefox",
-              "Microsoft Edge",
-              "Arc",
-              "Brave Browser",
-              "Vivaldi",
-              "Opera"
+              "chrome.exe", "Google Chrome.app", "Google Chrome",
+              "firefox.exe", "Firefox.app", "Firefox",
+              "MicrosoftEdge.exe", "msedge.exe", "Microsoft Edge.app", "Microsoft Edge",
+              "iexplore.exe",
+              "opera.exe", "Opera.app", "Opera",
+              "brave.exe", "Brave Browser.app", "Brave Browser",
+              "Vivaldi.app", "Vivaldi",
+              "Arc.app", "Arc",
+              "Safari.app", "Safari"
             ]
           },
           "label": "保存到 UTab"

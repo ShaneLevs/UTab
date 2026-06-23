@@ -1,16 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Modal, Input, Button } from '@douyinfe/semi-ui-19'
 import { Search, Loader2, X } from 'lucide-react'
-
-function getSvgDataUrl (svgStr) {
-  if (!svgStr) return ''
-  if (svgStr.startsWith('data:') || svgStr.startsWith('http')) return svgStr
-  const sanitized = svgStr
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/on\w+\s*=/gi, '')
-    .replace(/javascript:/gi, '')
-  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(sanitized)))}`
-}
+import { svgToDataUri } from '../../utils/icon'
 
 export default function IconPicker ({ value, onChange, children }) {
   const [open, setOpen] = useState(false)
@@ -92,7 +83,7 @@ export default function IconPicker ({ value, onChange, children }) {
             background: 'var(--semi-color-fill-0)',
           }}>
             {value ? (
-              <img src={getSvgDataUrl(value)} alt="icon" style={{ width: 32, height: 32 }} />
+              <img src={svgToDataUri(value)} alt="icon" style={{ width: 32, height: 32 }} />
             ) : (
               <Search size={20} color="var(--semi-color-text-3)" />
             )}
@@ -170,7 +161,7 @@ export default function IconPicker ({ value, onChange, children }) {
               }}
             >
               <img
-                src={getSvgDataUrl(icon.show_svg)}
+                src={svgToDataUri(icon.show_svg)}
                 alt={icon.name}
                 style={{ width: 34, height: 34 }}
                 loading="lazy"

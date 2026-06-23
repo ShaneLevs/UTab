@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef, memo, forwardRef, useImperativeHandle } from 'react'
 import { Search, ChevronDown } from 'lucide-react'
+import { loadSearchEngine, saveSearchEngine } from '../../utils/storage'
 
 const ENGINES = [
   { key: 'bing', name: 'Bing', url: q => `https://www.bing.com/search?q=${encodeURIComponent(q)}` },
@@ -9,7 +10,7 @@ const ENGINES = [
 
 const SearchBar = forwardRef(function SearchBar (_, ref) {
   const [query, setQuery] = useState('')
-  const [engineKey, setEngineKey] = useState(() => localStorage.getItem('utab-search-engine') || 'bing')
+  const [engineKey, setEngineKey] = useState(() => loadSearchEngine())
   const [showEngines, setShowEngines] = useState(false)
   const [focused, setFocused] = useState(false)
   const [dropPos, setDropPos] = useState({ top: 0, left: 0 })
@@ -29,7 +30,7 @@ const SearchBar = forwardRef(function SearchBar (_, ref) {
 
   const handleEngineChange = useCallback((key) => {
     setEngineKey(key)
-    localStorage.setItem('utab-search-engine', key)
+    saveSearchEngine(key)
     setShowEngines(false)
   }, [])
 

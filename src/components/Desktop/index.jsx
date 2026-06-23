@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { Button, Modal, Input } from '@douyinfe/semi-ui-19'
+import { Modal, Input, Toast } from '@douyinfe/semi-ui-19'
 import { Settings, RefreshCw } from 'lucide-react'
 import { DndContext, DragOverlay, PointerSensor, MouseSensor, TouchSensor, useDroppable, useDraggable } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
@@ -13,7 +13,9 @@ import Hitokoto from '../Hitokoto'
 import AddModal from '../AddModal'
 import FolderModal from '../FolderDrawer'
 import SettingsDrawer from '../SettingsDrawer'
+import BatchAddModal from '../BatchAddModal'
 import { loadLogo } from '../../utils/storage'
+import { svgToDataUri } from '../../utils/icon'
 
 function SortableItem ({ id, children }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
@@ -48,7 +50,8 @@ function DroppableItem ({ id, children }) {
 
 function getSiteIcon (site) {
   if (site.logoRef) {
-    return loadLogo(site.logoRef) || null
+    const raw = loadLogo(site.logoRef)
+    return raw ? svgToDataUri(raw) : null
   }
   return site.icon || null
 }
@@ -59,7 +62,8 @@ export default function Desktop ({
   addFolder, updateFolder, deleteFolder,
   moveSiteToFolder, removeSiteFromFolder, createFolderFromSites,
   updateBackground, updateLayout, updateOrder,
-  pluginAction, onPluginActionDone,
+  collectWallpaper, removeCollectedWallpaper, collectedList,
+  pluginAction, onPluginActionDone, onRefresh,
 }) {
   const [addOpen, setAddOpen] = useState(false)
   const [editSite, setEditSite] = useState(null)
@@ -73,7 +77,10 @@ export default function Desktop ({
   const [dragMode, setDragMode] = useState('sort') // 'sort' | 'folder'
   const [contextMenu, setContextMenu] = useState(null) // { x, y } | null
   const [bingRefreshKey, setBingRefreshKey] = useState(0)
+  const [batchAddOpen, setBatchAddOpen] = useState(false)
+  const [scrollProgress, setScrollProgress] = useState(0)
   const searchRef = useRef(null)
+  const scrollRef = useRef(null)
 
   const isAnyDialogOpen = addOpen || !!folderOpen || settingsOpen || !!renameFolder
 
@@ -85,6 +92,18 @@ export default function Desktop ({
       onPluginActionDone?.()
     }
   }, [pluginAction, onPluginActionDone])
+
+  // 监听滚动，计算进度（0~1）
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const handler = () => {
+      const progress = Math.min(el.scrollTop / 60, 1)
+      setScrollProgress(progress)
+    }
+    el.addEventListener('scroll', handler, { passive: true })
+    return () => el.removeEventListener('scroll', handler)
+  }, [])
 
   // Tab 键聚焦搜索框
   useEffect(() => {
@@ -196,8 +215,8 @@ export default function Desktop ({
   }, [activeId, desktopItems])
 
   return (
-    <div style={{ position: 'relative', minHeight: '100vh', overflow: 'hidden' }}>
-      <Background settings={settings} bingRefreshKey={bingRefreshKey} />
+    <div style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
+      <Background settings={settings} bingRefreshKey={bingRefreshKey} updateBackground={updateBackground} />
 
       <DndContext
         sensors={sensors}
@@ -205,26 +224,45 @@ export default function Desktop ({
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
-        <div style={{
+        <div ref={scrollRef} style={{
           position: 'relative',
           zIndex: 1,
-          padding: '0 40px 24px',
-          minHeight: '100vh',
+          padding: '0 20px 20px',
+          height: '100vh',
           display: 'flex',
           flexDirection: 'column',
           overflowY: 'auto',
         }}>
           <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 20,
-            padding: '24px 0 20px',
+            position: 'sticky',
+            top: 0,
+            zIndex: 10,
+            padding: '8px 20px',
+            margin: '0 -20px',
           }}>
-            <ClockHeader />
-            <div style={{ flex: '0 1 440px', minWidth: 200 }}>
-              <SearchBar ref={searchRef} />
+            {/* 毛玻璃背景层 */}
+            <div style={{
+              position: 'absolute',
+              inset: 0,
+              background: `rgba(0,0,0,${scrollProgress * 0.3})`,
+              backdropFilter: `blur(${scrollProgress * 24}px) saturate(${1 + scrollProgress * 0.2})`,
+              WebkitBackdropFilter: `blur(${scrollProgress * 24}px) saturate(${1 + scrollProgress * 0.2})`,
+              maskImage: 'linear-gradient(to bottom, black 60%, transparent)',
+              WebkitMaskImage: 'linear-gradient(to bottom, black 60%, transparent)',
+              pointerEvents: 'none',
+            }} />
+            <div style={{
+              position: 'relative',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 16,
+            }}>
+              <ClockHeader />
+              <div style={{ flex: '0 1 380px', minWidth: 180 }}>
+                <SearchBar ref={searchRef} />
+              </div>
+              <Hitokoto />
             </div>
-            <Hitokoto />
           </div>
 
           <div
@@ -375,17 +413,69 @@ export default function Desktop ({
         </DragOverlay>
       </DndContext>
 
-      <div style={{ position: 'fixed', bottom: 16, right: 16, zIndex: 10, display: 'flex', gap: 8 }}>
-        {settings.background.type === 'bing' && (
-          <Button
-            icon={<RefreshCw />}
-            size="large"
-            type="primary"
+      <div style={{ position: 'fixed', bottom: 20, right: 20, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {settings.background.type === 'bing' && (settings.background.bingMode || 'daily') === 'random' && (
+          <button
             onClick={() => setBingRefreshKey(k => k + 1)}
             title="换一张壁纸"
-          />
+            style={{
+              width: 42, height: 42, borderRadius: 14,
+              border: '1px solid rgba(255,255,255,0.1)',
+              background: 'rgba(30,30,30,0.35)',
+              backdropFilter: 'blur(16px)',
+              WebkitBackdropFilter: 'blur(16px)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer',
+              color: 'rgba(255,255,255,0.5)',
+              transition: 'all 0.2s ease',
+              boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.background = 'rgba(30,30,30,0.7)'
+              e.currentTarget.style.color = 'rgba(255,255,255,0.9)'
+              e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)'
+              e.currentTarget.style.transform = 'scale(1.08)'
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = 'rgba(30,30,30,0.35)'
+              e.currentTarget.style.color = 'rgba(255,255,255,0.5)'
+              e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'
+              e.currentTarget.style.transform = 'scale(1)'
+            }}
+          >
+            <RefreshCw size={18} />
+          </button>
         )}
-        <Button icon={<Settings />} size="large" type="primary" onClick={() => setSettingsOpen(true)} title="设置" />
+        <button
+          onClick={() => setSettingsOpen(true)}
+          title="设置"
+          style={{
+            width: 42, height: 42, borderRadius: 14,
+            border: '1px solid rgba(255,255,255,0.1)',
+            background: 'rgba(30,30,30,0.35)',
+            backdropFilter: 'blur(16px)',
+            WebkitBackdropFilter: 'blur(16px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            cursor: 'pointer',
+            color: 'rgba(255,255,255,0.5)',
+            transition: 'all 0.2s ease',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.background = 'rgba(30,30,30,0.7)'
+            e.currentTarget.style.color = 'rgba(255,255,255,0.9)'
+            e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)'
+            e.currentTarget.style.transform = 'scale(1.08)'
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = 'rgba(30,30,30,0.35)'
+            e.currentTarget.style.color = 'rgba(255,255,255,0.5)'
+            e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'
+            e.currentTarget.style.transform = 'scale(1)'
+          }}
+        >
+          <Settings size={18} />
+        </button>
       </div>
 
       {/* 整理文件夹模式提示条 */}
@@ -420,8 +510,8 @@ export default function Desktop ({
           />
           <div style={{
             position: 'fixed',
-            left: contextMenu.x,
-            top: contextMenu.y,
+            left: Math.min(contextMenu.x, window.innerWidth - 158),
+            top: Math.min(contextMenu.y, window.innerHeight - 100),
             background: 'rgba(30,30,30,0.95)',
             backdropFilter: 'blur(12px)',
             borderRadius: 8,
@@ -430,6 +520,45 @@ export default function Desktop ({
             zIndex: 100,
             boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
           }}>
+            <div
+              style={{
+                padding: '8px 16px',
+                fontSize: 13,
+                color: '#fff',
+                cursor: 'pointer',
+                borderRadius: 6,
+                margin: '2px 4px',
+              }}
+              onMouseEnter={e => e.currentTarget.style.background = 'rgba(88,164,246,0.3)'}
+              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+              onClick={() => { setAddOpen(true); setContextMenu(null) }}
+            >
+              添加网站
+            </div>
+            {settings.background.type === 'bing' && settings.background.bingUrl && (
+              <div
+                style={{
+                  padding: '8px 16px',
+                  fontSize: 13,
+                  color: '#fff',
+                  cursor: 'pointer',
+                  borderRadius: 6,
+                  margin: '2px 4px',
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(88,164,246,0.3)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                onClick={() => {
+                  const url = settings.background.bingUrl
+                  setContextMenu(null)
+                  const result = collectWallpaper(url)
+                  if (result.success) Toast.success('已收藏')
+                  else if (result.error === 'max') Toast.warning('最多收藏 5 个，请先删除一个')
+                  else if (result.error === 'dup') Toast.info('已收藏过这张壁纸')
+                }}
+              >
+                收藏壁纸
+              </div>
+            )}
             <div
               style={{
                 padding: '8px 16px',
@@ -478,6 +607,16 @@ export default function Desktop ({
         updateBackground={updateBackground}
         updateLayout={updateLayout}
         onImportBookmarks={addSites}
+        onRefresh={onRefresh}
+        onBatchAddOpen={() => setBatchAddOpen(true)}
+        removeCollectedWallpaper={removeCollectedWallpaper}
+        collectedList={collectedList}
+      />
+
+      <BatchAddModal
+        open={batchAddOpen}
+        onClose={() => setBatchAddOpen(false)}
+        onAdd={(siteData) => addSite(siteData)}
       />
 
       <Modal

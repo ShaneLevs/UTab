@@ -1,24 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 
 const BING_API = 'https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN'
 const BING_RANDOM_PROXY = 'https://bingw.jasonzeng.dev/?index=random'
-const CACHE_KEY = 'utab_bing_wallpaper'
 
-function loadCache () {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY)
-    return raw ? JSON.parse(raw) : null
-  } catch { return null }
-}
-
-function saveCache (url, permanent = false) {
-  try {
-    // permanent=true 永不过期（手动随机模式）
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ url, permanent }))
-  } catch {}
-}
-
-// 获取每日最新壁纸（Bing API 返回真实 CDN URL，可缓存）
+// 获取每日最新壁纸
 async function fetchDailyUrl () {
   try {
     const res = await window.services?.httpGet?.(BING_API)
@@ -31,67 +16,79 @@ async function fetchDailyUrl () {
   return null
 }
 
-// 随机壁纸：获取代理重定向后的真实 CDN URL
+// 随机壁纸
 async function fetchRandomUrl () {
   try {
     const url = await window.services?.fetchRandomBingUrl?.()
     if (url) return url
   } catch {}
-  // fallback
   return BING_RANDOM_PROXY + '&_=' + Date.now()
 }
 
-export default function Background ({ settings, bingRefreshKey }) {
+export default function Background ({ settings, bingRefreshKey, updateBackground }) {
   const { background } = settings
   const mode = background.bingMode || 'daily'
-  const [bingUrl, setBingUrl] = useState(() => {
-    if (background.type !== 'bing') return ''
-    return loadCache()?.url || ''
-  })
+  const [bingUrl, setBingUrl] = useState(background.bingUrl || '')
+  const [localDataUri, setLocalDataUri] = useState('')
+  const saveTimerRef = useRef(null)
 
+  // 保存 bingUrl 到 DB（防抖）
+  const saveBingUrl = (url) => {
+    setBingUrl(url)
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      updateBackground?.({ bingUrl: url })
+    }, 500)
+  }
+
+  // 本地图片：从文件路径读取为 data URI
+  useEffect(() => {
+    if (background.type !== 'local' || !background.value) {
+      setLocalDataUri('')
+      return
+    }
+    if (background.value.startsWith('data:')) {
+      setLocalDataUri(background.value)
+      return
+    }
+    // HTTP URL 直接使用
+    if (background.value.startsWith('http')) {
+      setLocalDataUri(background.value)
+      return
+    }
+    // 本地路径通过 preload 读取
+    const uri = window.services?.readFileAsDataUri?.(background.value)
+    if (uri) setLocalDataUri(uri)
+    else setLocalDataUri('')
+  }, [background.type, background.value])
+
+  // 必应壁纸逻辑
   useEffect(() => {
     if (background.type !== 'bing') return
     const isManualRefresh = bingRefreshKey > 0
 
     if (mode === 'random') {
-      // 手动随机：有缓存且不是手动刷新 → 直接用缓存
-      const cache = loadCache()
-      if (cache?.url && cache.permanent && !isManualRefresh) {
-        setBingUrl(cache.url)
-        return
-      }
-      // 获取随机壁纸的真实 CDN URL（可永久缓存）
+      // 手动随机：有缓存且不是手动刷新 → 直接用
+      if (bingUrl && !isManualRefresh) return
       fetchRandomUrl().then(url => {
-        setBingUrl(url)
-        saveCache(url, true)
+        if (url) saveBingUrl(url)
       })
       return
     }
 
-    // 每日最新：检查缓存是否是今天的
-    const cache = loadCache()
-    if (cache?.url && !cache.permanent && !isManualRefresh) {
-      setBingUrl(cache.url)
-      return
-    }
-    // 获取今日壁纸
+    // 每日最新：有缓存且不是手动刷新 → 直接用
+    if (bingUrl && !isManualRefresh) return
     fetchDailyUrl().then(url => {
-      if (url) {
-        setBingUrl(url)
-        saveCache(url, false)
-      }
+      if (url) saveBingUrl(url)
     })
   }, [background.type, mode, bingRefreshKey])
 
-  // 每日模式：每天自动刷新一次（24 小时检查）
+  // 每日模式：每天自动刷新一次
   useEffect(() => {
     if (background.type !== 'bing' || mode !== 'daily') return
     const timer = setInterval(() => {
       fetchDailyUrl().then(url => {
-        if (url) {
-          setBingUrl(url)
-          saveCache(url, false)
-        }
+        if (url) saveBingUrl(url)
       })
     }, 86400000)
     return () => clearInterval(timer)
@@ -109,9 +106,18 @@ export default function Background ({ settings, bingRefreshKey }) {
         }
         break
       case 'local':
-        style.backgroundImage = `url(${background.value})`
-        style.backgroundSize = 'cover'
-        style.backgroundPosition = 'center'
+        if (localDataUri) {
+          style.backgroundImage = `url(${localDataUri})`
+          style.backgroundSize = 'cover'
+          style.backgroundPosition = 'center'
+        }
+        break
+      case 'collected':
+        if (background.value) {
+          style.backgroundImage = `url(${background.value})`
+          style.backgroundSize = 'cover'
+          style.backgroundPosition = 'center'
+        }
         break
       case 'solid':
         style.backgroundColor = background.value
@@ -127,7 +133,7 @@ export default function Background ({ settings, bingRefreshKey }) {
       }
     }
     return style
-  }, [background.type, background.value, background.direction, bingUrl])
+  }, [background.type, background.value, background.direction, bingUrl, localDataUri])
 
   const blurStyle = useMemo(() => ({
     position: 'absolute', inset: 0,

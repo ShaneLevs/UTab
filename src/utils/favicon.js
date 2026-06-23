@@ -10,17 +10,33 @@ export function getDomainFromUrl (url) {
 }
 
 /**
- * 自动抓取网站标题和 favicon URL
- * 返回 { title, icon } 其中 icon 是绝对 URL 或空字符串
+ * 自动抓取网站标题和 favicon
+ * 优先使用 preload 的 Node.js HTTP（无 CORS 限制），
+ * 浏览器 fetch 作为 fallback。
+ * 返回 { title, icon } 其中 icon 是 data URI、绝对 URL 或空字符串
  */
 export async function getSiteInfo (url, signal) {
   const result = { title: '', icon: '' }
 
+  // 策略1：优先使用 preload services（Node.js HTTP，无 CORS）
+  if (window.services?.fetchTitle && window.services?.fetchFavicon) {
+    try {
+      const [titleRes, faviconRes] = await Promise.allSettled([
+        window.services.fetchTitle(url),
+        window.services.fetchFavicon(url),
+      ])
+      if (titleRes.status === 'fulfilled') result.title = titleRes.value || ''
+      if (faviconRes.status === 'fulfilled') result.icon = faviconRes.value || ''
+    } catch {}
+    if (result.title || result.icon) return result
+  }
+
+  // 策略2：浏览器 fetch fallback（可能受 CORS 限制）
   try {
     const resp = await fetch(url, {
       mode: 'cors',
       credentials: 'omit',
-      signal: signal || AbortSignal.timeout(5000),
+      signal: signal || AbortSignal.timeout(2500),
     })
     const contentType = resp.headers.get('content-type') || ''
     if (!contentType.includes('text/html')) return result
@@ -55,8 +71,8 @@ export async function getSiteInfo (url, signal) {
         result.icon = resolveUrl(url, ogImageMatch[1])
       }
     }
-  } catch (err) {
-    console.warn('getSiteInfo failed:', err.message)
+  } catch {
+    // fetch failed (CORS or network error)
   }
 
   return result

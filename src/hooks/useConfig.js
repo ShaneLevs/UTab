@@ -1,19 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Toast } from '@douyinfe/semi-ui-19'
 import {
   generateId, loadConfig, saveConfig,
   loadSettings, saveSettings,
   saveLogo, loadLogo, removeLogo,
+  loadCollectedWallpapers, saveCollectedWallpapers,
 } from '../utils/storage'
 import { DEFAULT_SETTINGS } from '../utils/constants'
-
-function ensureDataUri (icon) {
-  if (!icon) return icon
-  // 原始 SVG 代码 → data URI
-  if (icon.trim().startsWith('<svg')) {
-    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(icon)))}`
-  }
-  return icon
-}
 
 export function useConfig () {
   const [items, setItems] = useState([])
@@ -23,19 +16,36 @@ export function useConfig () {
   const latestRef = useRef({ items, settings })
   latestRef.current = { items, settings }
 
-  // 加载
-  useEffect(() => {
+  // 从 DB 重新加载数据
+  const reload = useCallback(() => {
     setItems(loadConfig())
     setSettings(loadSettings() || DEFAULT_SETTINGS)
-    setLoading(false)
   }, [])
+
+  // 初始加载
+  useEffect(() => {
+    reload()
+    setLoading(false)
+  }, [reload])
+
+  // 监听云端数据同步到本地的事件
+  useEffect(() => {
+    window.utools.onDbPull(() => {
+      reload()
+    })
+  }, [reload])
 
   // ==================== 保存 ====================
 
-  // Note: return value of saveConfig is ignored here for optimistic updates;
-  // if persistence fails the UI state will be out of sync with storage.
   const saveConfigImmediate = useCallback((newItems) => {
-    saveConfig(newItems || latestRef.current.items)
+    const itemsToSave = newItems || latestRef.current.items
+    const ok = saveConfig(itemsToSave)
+    if (!ok) {
+      // 写入失败：回滚到 DB 中的实际数据，提示用户
+      Toast.error('数据保存失败，已回滚到上次状态')
+      setItems(loadConfig())
+    }
+    return ok
   }, [])
 
   const settingsTimerRef = useRef(null)
@@ -47,7 +57,11 @@ export function useConfig () {
   const saveSettingsDebounced = useCallback((newSettings) => {
     if (settingsTimerRef.current) clearTimeout(settingsTimerRef.current)
     settingsTimerRef.current = setTimeout(() => {
-      saveSettings(newSettings)
+      const ok = saveSettings(newSettings)
+      if (!ok) {
+        Toast.error('设置保存失败，请重试')
+        setSettings(loadSettings() || DEFAULT_SETTINGS)
+      }
     }, 300)
   }, [])
 
@@ -90,7 +104,7 @@ export function useConfig () {
     }
 
     if (isManualLogo && siteData.icon) {
-      saveLogo(id, ensureDataUri(siteData.icon))
+      saveLogo(id, siteData.icon)
     }
 
     const newItems = [...cur, site]
@@ -123,7 +137,7 @@ export function useConfig () {
       if (item.id !== id) return item
       const updated = { ...item, ...patch }
       if (patch._isManualLogo) {
-        saveLogo(id, ensureDataUri(patch.icon))
+        saveLogo(id, patch.icon)
         updated.icon = undefined
         updated.logoRef = id
         delete updated._isManualLogo
@@ -146,18 +160,32 @@ export function useConfig () {
       if (existingUrls.has(data.url)) continue
       existingUrls.add(data.url)
       const id = generateId('site')
-      newSites.push({ id, type: 'site', url: data.url, name: data.name, order: order++ })
+      const icon = data.icon || ''
+      // SVG 或 data URI 单独存储
+      const isSvg = icon.trim().startsWith('<svg')
+      const isDataUri = icon.startsWith('data:')
+      const site = {
+        id, type: 'site', url: data.url, name: data.name, order: order++,
+        icon: (isSvg || isDataUri) ? undefined : icon,
+        logoRef: (isSvg || isDataUri) ? id : undefined,
+      }
+      if (isSvg || isDataUri) {
+        saveLogo(id, icon)
+      }
+      newSites.push(site)
     }
     if (newSites.length === 0) return
     const newItems = [...cur, ...newSites]
     setItems(newItems)
     saveConfigImmediate(newItems)
-    // 异步获取图标
+    // 异步获取缺失的图标
     for (const site of newSites) {
+      if (site.logoRef) continue // 已有手动图标
+      if (site.icon) continue // 已有自动图标
       try {
-        const icon = await window.services?.fetchFavicon?.(site.url)
-        if (icon) {
-          updateSite(site.id, { icon: ensureDataUri(icon) })
+        const fetchedIcon = await window.services?.fetchFavicon?.(site.url)
+        if (fetchedIcon) {
+          updateSite(site.id, { icon: fetchedIcon })
         }
       } catch {}
     }
@@ -299,6 +327,42 @@ export function useConfig () {
     saveSettingsDebounced(newSettings)
   }, [saveSettingsDebounced])
 
+  // ==================== 收藏壁纸（单独存储，不分设备）====================
+
+  const [collectedList, setCollectedList] = useState([])
+
+  useEffect(() => {
+    setCollectedList(loadCollectedWallpapers())
+  }, [])
+
+  const collectWallpaper = useCallback((url) => {
+    const list = loadCollectedWallpapers()
+    if (list.length >= 10) return { success: false, error: 'max' }
+    if (list.some(w => w.url === url)) return { success: false, error: 'dup' }
+    const newList = [...list, { url }]
+    saveCollectedWallpapers(newList)
+    setCollectedList(newList)
+    // 自动切换到收藏背景
+    updateBackground({ type: 'collected', value: url })
+    return { success: true }
+  }, [updateBackground])
+
+  const removeCollectedWallpaper = useCallback((url) => {
+    const list = loadCollectedWallpapers()
+    const newList = list.filter(w => w.url !== url)
+    saveCollectedWallpapers(newList)
+    setCollectedList(newList)
+    // 如果当前正在用这个收藏壁纸，切换回第一个收藏或必应
+    const { settings: cur } = latestRef.current
+    if (cur.background.type === 'collected' && cur.background.value === url) {
+      if (newList.length > 0) {
+        updateBackground({ type: 'collected', value: newList[0].url })
+      } else {
+        updateBackground({ type: 'bing', value: '' })
+      }
+    }
+  }, [updateBackground])
+
   // ==================== 排序 ====================
 
   const updateOrder = useCallback((newItems) => {
@@ -314,6 +378,7 @@ export function useConfig () {
     desktopItems,
     settings,
     loading,
+    reload,
     addSite,
     addSites,
     updateSite,
@@ -328,5 +393,8 @@ export function useConfig () {
     updateBackground,
     updateLayout,
     updateOrder,
+    collectWallpaper,
+    removeCollectedWallpaper,
+    collectedList,
   }
 }

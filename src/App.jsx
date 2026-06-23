@@ -15,6 +15,9 @@ export default function App () {
 
   useEffect(() => {
     window.utools.onPluginEnter(({ code, payload, type }) => {
+      // 每次进入插件都重新加载数据（解决多设备同步问题）
+      config.reload()
+
       if (code === 'add-bookmark') {
         let url = ''
         if (type === 'over') url = payload
@@ -26,12 +29,12 @@ export default function App () {
         try {
           const url = window.utools.readCurrentBrowserUrl()
           if (url) setPluginAction({ url, name: getDomainFromUrl(url) })
-        } catch (e) {
-          console.error('获取浏览器 URL 失败:', e)
+        } catch {
+          // 获取浏览器 URL 失败，忽略
         }
       }
     })
-  }, [])
+  }, [config.reload])
 
   const handlePluginActionDone = useCallback(() => setPluginAction(null), [])
 
@@ -56,6 +59,10 @@ export default function App () {
         updateBackground={config.updateBackground}
         updateLayout={config.updateLayout}
         updateOrder={config.updateOrder}
+        collectWallpaper={config.collectWallpaper}
+        removeCollectedWallpaper={config.removeCollectedWallpaper}
+        collectedList={config.collectedList}
+        onRefresh={config.reload}
         pluginAction={pluginAction}
         onPluginActionDone={handlePluginActionDone}
       />

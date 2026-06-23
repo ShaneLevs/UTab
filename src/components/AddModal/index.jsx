@@ -1,17 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Modal, Input } from '@douyinfe/semi-ui-19'
+import { Modal, Input, Toast } from '@douyinfe/semi-ui-19'
 import { getDomainFromUrl, getSiteInfo } from '../../utils/favicon'
 import { loadLogo } from '../../utils/storage'
+import { fallbackIcon, svgToDataUri } from '../../utils/icon'
 import IconPicker from '../IconPicker'
 
 function isSvgCode (str) {
   return str && str.trim().startsWith('<svg')
-}
-
-function svgToDataUri (svg) {
-  if (!svg) return ''
-  if (svg.startsWith('data:') || svg.startsWith('http')) return svg
-  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`
 }
 
 export default function AddModal ({ open, editSite, defaultValues, onClose, onAdd, onUpdate }) {
@@ -27,7 +22,7 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
         setUrl(editSite.url || '')
         setName(editSite.name || '')
         if (editSite.logoRef) {
-          const logoData = loadLogo(editSite.logoRef)
+          const logoData = svgToDataUri(loadLogo(editSite.logoRef))
           setIcon(logoData || '')
           setIsManualIcon(true)
         } else {
@@ -55,19 +50,24 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
       const controller = new AbortController()
       const doFetch = async () => {
         setFetching(true)
+        const fallbackName = defaultValues.name || getDomainFromUrl(defaultValues.url)
         try {
           const info = await getSiteInfo(defaultValues.url, controller.signal)
           if (!controller.signal.aborted) {
             if (info.title) setName(info.title)
-            else setName(defaultValues.name || getDomainFromUrl(defaultValues.url))
+            else setName(fallbackName)
             if (info.icon) {
               setIcon(info.icon)
               setIsManualIcon(false)
+            } else {
+              // 没有获取到图标，用 fallback
+              setIcon(fallbackIcon(fallbackName))
             }
           }
         } catch {
           if (!controller.signal.aborted) {
-            setName(defaultValues.name || getDomainFromUrl(defaultValues.url))
+            setName(fallbackName)
+            setIcon(fallbackIcon(fallbackName))
           }
         }
         if (!controller.signal.aborted) setFetching(false)
@@ -77,11 +77,19 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
     }
   }, [open, defaultValues, editSite])
 
-  // 标准化 URL
+  // 标准化 URL（带合法性校验）
   const normalizeUrl = useCallback((input) => {
     let u = input.trim()
-    if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u
-    return u
+    if (!u) return ''
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u
+    // 验证 URL 合法性，拒绝非 http/https 协议
+    try {
+      const parsed = new URL(u)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return ''
+      return u
+    } catch {
+      return ''
+    }
   }, [])
 
   // 手动点击"获取"按钮
@@ -90,42 +98,43 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
     if (!normalizedUrl) return
     setUrl(normalizedUrl)
     setFetching(true)
+    const domainName = getDomainFromUrl(normalizedUrl)
     try {
       const info = await getSiteInfo(normalizedUrl)
       if (info.title) setName(info.title)
-      else setName(getDomainFromUrl(normalizedUrl))
+      else setName(domainName)
       if (info.icon) {
         setIcon(info.icon)
         setIsManualIcon(false)
+      } else {
+        setIcon(fallbackIcon(domainName))
       }
     } catch {
-      setName(getDomainFromUrl(normalizedUrl))
+      setName(domainName)
+      setIcon(fallbackIcon(domainName))
     }
     setFetching(false)
   }, [url, normalizeUrl])
 
-  // 点确定时，如果名称或图标为空，先获取再保存
-  const handleOk = useCallback(async () => {
+  // 点确定时立即保存，缺少的信息后台异步获取后更新
+  const handleOk = useCallback(() => {
     const finalUrl = normalizeUrl(url)
-    if (!finalUrl) return
+    if (!finalUrl) {
+      Toast.warning('请输入有效的网址')
+      return
+    }
     setUrl(finalUrl)
 
     let finalName = name.trim()
     let finalIcon = icon.trim()
 
-    // 缺名称或图标，自动获取
-    if (!finalName || !finalIcon) {
-      setFetching(true)
-      try {
-        const info = await getSiteInfo(finalUrl)
-        if (!finalName) finalName = info.title || getDomainFromUrl(finalUrl)
-        if (!finalIcon) finalIcon = info.icon || ''
-      } catch {
-        if (!finalName) finalName = getDomainFromUrl(finalUrl)
-      }
-      setFetching(false)
-    }
+    // 缺名称时先用域名占位
+    if (!finalName) finalName = getDomainFromUrl(finalUrl)
+    // 缺图标时先用 fallback 占位
+    if (!finalIcon) finalIcon = fallbackIcon(finalName)
 
+    // 立即保存
+    let savedId
     if (editSite) {
       onUpdate?.(editSite.id, {
         url: finalUrl,
@@ -133,15 +142,27 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
         icon: finalIcon,
         ...(isManualIcon ? { _isManualLogo: true } : {}),
       })
+      savedId = editSite.id
     } else {
-      onAdd?.({
+      const site = onAdd?.({
         url: finalUrl,
         name: finalName,
         icon: finalIcon,
         ...(isManualIcon ? { _isManualLogo: true } : {}),
       })
+      savedId = site?.id
     }
     onClose()
+
+    // 后台异步获取真实标题和图标，获取到后自动更新
+    if (savedId && (!name.trim() || !icon.trim())) {
+      getSiteInfo(finalUrl).then(info => {
+        const patch = {}
+        if (!name.trim() && info.title) patch.name = info.title
+        if (!icon.trim() && info.icon) patch.icon = info.icon
+        if (Object.keys(patch).length > 0) onUpdate?.(savedId, patch)
+      }).catch(() => {})
+    }
   }, [url, name, icon, isManualIcon, editSite, onAdd, onUpdate, onClose, normalizeUrl])
 
   const getPreviewSrc = () => {
@@ -156,8 +177,7 @@ export default function AddModal ({ open, editSite, defaultValues, onClose, onAd
       title={editSite ? '编辑网站' : '添加网站'}
       onCancel={onClose}
       onOk={handleOk}
-      okText={fetching ? '获取中...' : (editSite ? '保存' : '添加')}
-      confirmLoading={fetching}
+      okText={editSite ? '保存' : '添加'}
       cancelText="取消"
       width={480}
       destroyOnClose

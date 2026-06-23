@@ -3,15 +3,15 @@ export const DEFAULT_SETTINGS = {
   _id: 'settings',
   background: {
     type: 'gradient',
-    value: 'rgb(15, 32, 39), rgb(32, 58, 67), rgb(44, 83, 100)',
-    direction: 90,
+    value: 'rgb(0, 90, 167), rgb(255, 253, 228)',
+    direction: 210,
     blur: 0,
-    darkness: 20,
+    darkness: 0,
     bingMode: 'daily',
   },
   layout: {
-    iconSize: 64,
-    maxColumns: 6,
+    iconSize: 60,
+    maxColumns: 8,
   },
 }
 

@@ -11,7 +11,7 @@ function Hitokoto () {
   const fetchHitokoto = async () => {
     setLoading(true)
     try {
-      const res = await fetch(HITOKOTO_API)
+      const res = await fetch(HITOKOTO_API, { signal: AbortSignal.timeout(5000) })
       const data = await res.json()
       setText(data.hitokoto || '')
       setFrom(data.from || '')

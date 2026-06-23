@@ -1,38 +1,21 @@
-import { memo, useCallback, useState, useRef, useEffect } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { fallbackIcon } from '../../utils/icon'
+import { useContextMenu } from '../../hooks/useContextMenu'
 import MenuItem from '../common/MenuItem'
 
 function SiteItem ({ site, icon, iconSize, onEdit, onDelete, dragHandleProps }) {
-  const [menuPos, setMenuPos] = useState(null)
   const [hovered, setHovered] = useState(false)
-  const menuRef = useRef(null)
+  const { menuPos, menuRef, openMenu, closeMenu } = useContextMenu()
 
   const faviconUrl = icon || fallbackIcon(site.name)
 
   const handleClick = useCallback((e) => {
     e.preventDefault()
     e.stopPropagation()
-    setMenuPos(null)
+    closeMenu()
     window.utools.shellOpenExternal(site.url)
   }, [site.url])
-
-  const handleContextMenu = useCallback((e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setMenuPos({ x: e.clientX, y: e.clientY })
-  }, [])
-
-  useEffect(() => {
-    if (!menuPos) return
-    const handler = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setMenuPos(null)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [menuPos])
 
   const fontSize = Math.max(10, iconSize / 6)
 
@@ -54,11 +37,10 @@ function SiteItem ({ site, icon, iconSize, onEdit, onDelete, dragHandleProps }) 
           position: 'relative',
         }}
         onClick={handleClick}
-        onContextMenu={handleContextMenu}
+        onContextMenu={openMenu}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
-        {/* 图标 */}
         <img
           src={faviconUrl}
           alt={site.name}
@@ -72,7 +54,6 @@ function SiteItem ({ site, icon, iconSize, onEdit, onDelete, dragHandleProps }) 
           }}
           onError={(e) => { e.target.src = fallbackIcon(site.name) }}
         />
-        {/* 名称 */}
         <span
           style={{
             color: 'rgba(255,255,255,0.9)',
@@ -84,7 +65,7 @@ function SiteItem ({ site, icon, iconSize, onEdit, onDelete, dragHandleProps }) 
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
-            textShadow: '0 1px 3px rgba(0,0,0,0.7)',
+            textShadow: '0 1px 4px rgba(0,0,0,0.8), 0 0 8px rgba(0,0,0,0.4)',
             letterSpacing: '0.01em',
           }}
         >
@@ -111,8 +92,8 @@ function SiteItem ({ site, icon, iconSize, onEdit, onDelete, dragHandleProps }) 
             animation: 'contextMenuIn 0.15s ease-out',
           }}
         >
-          <MenuItem icon={Pencil} label="编辑" onClick={() => { setMenuPos(null); onEdit?.(site) }} />
-          <MenuItem icon={Trash2} label="删除" danger onClick={() => { setMenuPos(null); onDelete?.(site.id) }} />
+          <MenuItem icon={Pencil} label="编辑" onClick={() => { closeMenu(); onEdit?.(site) }} />
+          <MenuItem icon={Trash2} label="删除" danger onClick={() => { closeMenu(); onDelete?.(site.id) }} />
         </div>
       )}
     </>
