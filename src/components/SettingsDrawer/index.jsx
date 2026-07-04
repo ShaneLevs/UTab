@@ -148,9 +148,9 @@ export default function SettingsDrawer ({
                   {PRESET_GRADIENTS.map(g => (
                     <div
                       key={g.key}
-                      className={`settings-swatch ${background.value === g.value ? 'active' : ''}`}
+                      className={`settings-swatch ${!background.particle && background.value === g.value ? 'active' : ''}`}
                       style={{ background: `linear-gradient(90deg, ${g.value})` }}
-                      onClick={() => updateBackground({ value: g.value })}
+                      onClick={() => updateBackground({ value: g.value, particle: false })}
                       title={g.title}
                     />
                   ))}
@@ -158,13 +158,28 @@ export default function SettingsDrawer ({
               </div>
 
               <div className="settings-field">
-                <label className="settings-label">渐变方向</label>
-                <GradientDial
-                  value={background.direction ?? 90}
-                  onChange={dir => updateBackground({ direction: dir })}
-                  colors={background.value}
-                />
+                <label className="settings-label">粒子特效</label>
+                <div className="settings-swatches">
+                  <div
+                    className={`settings-swatch settings-swatch-particle ${background.particle ? 'active' : ''}`}
+                    onClick={() => updateBackground({ particle: true })}
+                    title="粒子黑洞"
+                  >
+                    <span className="particle-label">粒子黑洞</span>
+                  </div>
+                </div>
               </div>
+
+              {!background.particle && (
+                <div className="settings-field">
+                  <label className="settings-label">渐变方向</label>
+                  <GradientDial
+                    value={background.direction ?? 90}
+                    onChange={dir => updateBackground({ direction: dir })}
+                    colors={background.value}
+                  />
+                </div>
+              )}
             </>
           )}
 

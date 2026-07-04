@@ -86,6 +86,39 @@
   transform: scale(1.15);
 }
 
+.settings-swatch-particle {
+  width: auto;
+  padding: 0 14px;
+  background: radial-gradient(circle at 30% 50%, rgba(255,255,255,0.15), transparent 70%),
+              linear-gradient(135deg, #0a0a1a 0%, #0d1b2a 50%, #1b2838 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.settings-swatch-particle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.06) 0%, transparent 60%);
+  animation: particle-glow 2s ease-in-out infinite;
+}
+
+@keyframes particle-glow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+.particle-label {
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+  color: rgba(255,255,255,0.75);
+  letter-spacing: 0.04em;
+}
+
 .settings-input {
   width: 100%;
   padding: 6px 10px;
