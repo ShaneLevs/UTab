@@ -14,7 +14,7 @@ export default function App () {
   const [pluginAction, setPluginAction] = useState(null)
 
   useEffect(() => {
-    window.utools.onPluginEnter(({ code, payload, type }) => {
+    window.utools.onPluginEnter(async ({ code, payload, type }) => {
       // 每次进入插件都重新加载数据（解决多设备同步问题）
       config.reload()
 
@@ -27,7 +27,7 @@ export default function App () {
       }
       if (code === 'add-browser-tab') {
         try {
-          const url = window.utools.readCurrentBrowserUrl()
+          const url = await window.utools.readCurrentBrowserUrl()
           if (url) setPluginAction({ url, name: getDomainFromUrl(url) })
         } catch {
           // 获取浏览器 URL 失败，忽略

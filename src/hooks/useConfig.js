@@ -4,14 +4,37 @@ import {
   generateId, loadConfig, saveConfig,
   loadSettings, saveSettings,
   saveLogo, loadLogo, removeLogo,
+  isOfflineIcon, migrateInlineIcons, validateAndRepairData,
   loadCollectedWallpapers, saveCollectedWallpapers,
 } from '../utils/storage'
 import { DEFAULT_SETTINGS } from '../utils/constants'
+
+/**
+ * 将 icon patch 应用到站点对象，返回新对象。
+ * base64/SVG 等离线图标单独存入 utab/logo/{id}（避免撑爆 config 文档），
+ * 普通 URL 内联存储并清理旧的离线图标文档。
+ */
+function applyIconPatch (site, patch) {
+  const updated = { ...site, ...patch }
+  if (patch.icon !== undefined) {
+    if (isOfflineIcon(patch.icon)) {
+      saveLogo(site.id, patch.icon)
+      updated.icon = undefined
+      updated.logoRef = site.id
+    } else {
+      if (site.logoRef) removeLogo(site.id)
+      updated.logoRef = undefined
+    }
+  }
+  delete updated._isManualLogo
+  return updated
+}
 
 export function useConfig () {
   const [items, setItems] = useState([])
   const [settings, setSettings] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [collectedList, setCollectedList] = useState([])
 
   const latestRef = useRef({ items, settings })
   latestRef.current = { items, settings }
@@ -20,10 +43,18 @@ export function useConfig () {
   const reload = useCallback(() => {
     setItems(loadConfig())
     setSettings(loadSettings() || DEFAULT_SETTINGS)
+    setCollectedList(loadCollectedWallpapers())
   }, [])
 
   // 初始加载
   useEffect(() => {
+    // 启动校验存量数据，发现异常立即修复
+    try {
+      const { repairs } = validateAndRepairData()
+      if (repairs.length) console.info('[UTab] 数据校验修复:', repairs)
+    } catch (e) { console.error('[UTab] 数据校验失败:', e) }
+    // 把存量内联 base64 图标迁移到单独文档（避免 utab/config 超 1MB 上限）
+    try { migrateInlineIcons() } catch {}
     reload()
     setLoading(false)
   }, [reload])
@@ -92,21 +123,18 @@ export function useConfig () {
   const addSite = useCallback((siteData) => {
     const { items: cur } = latestRef.current
     const id = generateId('site')
-    const isManualLogo = siteData._isManualLogo
+    const icon = siteData.icon
+    const offline = isOfflineIcon(icon)
     const site = {
       id,
       type: 'site',
       url: siteData.url,
       name: siteData.name,
-      icon: isManualLogo ? undefined : siteData.icon,
-      logoRef: isManualLogo ? id : undefined,
+      icon: offline ? undefined : icon,
+      logoRef: offline ? id : undefined,
       order: cur.length,
     }
-
-    if (isManualLogo && siteData.icon) {
-      saveLogo(id, siteData.icon)
-    }
-
+    if (offline) saveLogo(id, icon)
     const newItems = [...cur, site]
     setItems(newItems)
     saveConfigImmediate(newItems)
@@ -117,35 +145,13 @@ export function useConfig () {
     const { items: cur } = latestRef.current
     const newItems = cur.map(item => {
       if (item.type === 'folder') {
-        // 搜索文件夹内
-        const children = (item.children || []).map(child => {
-          if (child.id !== id) return child
-          const updated = { ...child, ...patch }
-          if (patch._isManualLogo) {
-            saveLogo(id, patch.icon)
-            updated.icon = undefined
-            updated.logoRef = id
-            delete updated._isManualLogo
-          } else if (patch.icon !== undefined && !patch._isManualLogo) {
-            // Switching to auto icon - clear stale logoRef
-            updated.logoRef = undefined
-          }
-          return updated
-        })
+        const children = (item.children || []).map(child =>
+          child.id !== id ? child : applyIconPatch(child, patch)
+        )
         return { ...item, children }
       }
       if (item.id !== id) return item
-      const updated = { ...item, ...patch }
-      if (patch._isManualLogo) {
-        saveLogo(id, patch.icon)
-        updated.icon = undefined
-        updated.logoRef = id
-        delete updated._isManualLogo
-      } else if (patch.icon !== undefined && !patch._isManualLogo) {
-        // Switching to auto icon - clear stale logoRef
-        updated.logoRef = undefined
-      }
-      return updated
+      return applyIconPatch(item, patch)
     })
     setItems(newItems)
     saveConfigImmediate(newItems)
@@ -161,27 +167,23 @@ export function useConfig () {
       existingUrls.add(data.url)
       const id = generateId('site')
       const icon = data.icon || ''
-      // SVG 或 data URI 单独存储
-      const isSvg = icon.trim().startsWith('<svg')
-      const isDataUri = icon.startsWith('data:')
+      const offline = isOfflineIcon(icon)
       const site = {
         id, type: 'site', url: data.url, name: data.name, order: order++,
-        icon: (isSvg || isDataUri) ? undefined : icon,
-        logoRef: (isSvg || isDataUri) ? id : undefined,
+        icon: offline ? undefined : icon,
+        logoRef: offline ? id : undefined,
       }
-      if (isSvg || isDataUri) {
-        saveLogo(id, icon)
-      }
+      if (offline) saveLogo(id, icon)
       newSites.push(site)
     }
     if (newSites.length === 0) return
     const newItems = [...cur, ...newSites]
     setItems(newItems)
     saveConfigImmediate(newItems)
-    // 异步获取缺失的图标
+    // 异步获取缺失的图标（fetchFavicon 返回 base64 data URI，由 updateSite 路由到单独文档）
     for (const site of newSites) {
-      if (site.logoRef) continue // 已有手动图标
-      if (site.icon) continue // 已有自动图标
+      if (site.logoRef) continue // 已有离线图标
+      if (site.icon) continue // 已有 URL 图标
       try {
         const fetchedIcon = await window.services?.fetchFavicon?.(site.url)
         if (fetchedIcon) {
@@ -328,12 +330,6 @@ export function useConfig () {
   }, [saveSettingsDebounced])
 
   // ==================== 收藏壁纸（单独存储，不分设备）====================
-
-  const [collectedList, setCollectedList] = useState([])
-
-  useEffect(() => {
-    setCollectedList(loadCollectedWallpapers())
-  }, [])
 
   const collectWallpaper = useCallback((url) => {
     const list = loadCollectedWallpapers()
