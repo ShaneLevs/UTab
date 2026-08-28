@@ -55,6 +55,16 @@ export function useConfig () {
     } catch (e) { console.error('[UTab] 数据校验失败:', e) }
     // 把存量内联 base64 图标迁移到单独文档（避免 utab/config 超 1MB 上限）
     try { migrateInlineIcons() } catch {}
+    // 迁移旧版 particle 布尔标记 → effect 背景类型
+    try {
+      const oldSettings = loadSettings()
+      if (oldSettings?.background?.particle) {
+        const newBg = { ...oldSettings.background, type: 'effect' }
+        delete newBg.particle
+        saveSettings({ ...oldSettings, background: newBg })
+        console.info('[UTab] 已迁移 particle → effect')
+      }
+    } catch {}
     reload()
     setLoading(false)
   }, [reload])

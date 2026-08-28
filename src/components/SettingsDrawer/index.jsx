@@ -90,6 +90,7 @@ export default function SettingsDrawer ({
 
   const bgSourceTabs = [
     { key: 'gradient', label: '渐变色' },
+    { key: 'effect', label: '特效' },
     { key: 'solid', label: '纯色' },
     { key: 'bing', label: '必应壁纸' },
     { key: 'local', label: '本地图片' },
@@ -117,7 +118,7 @@ export default function SettingsDrawer ({
       onCancel={onClose}
       title="设置"
       placement="right"
-      width={420}
+      width={500}
     >
       <div className="settings-content">
         {/* 背景设置 */}
@@ -148,9 +149,9 @@ export default function SettingsDrawer ({
                   {PRESET_GRADIENTS.map(g => (
                     <div
                       key={g.key}
-                      className={`settings-swatch ${!background.particle && background.value === g.value ? 'active' : ''}`}
+                      className={`settings-swatch ${background.value === g.value ? 'active' : ''}`}
                       style={{ background: `linear-gradient(90deg, ${g.value})` }}
-                      onClick={() => updateBackground({ value: g.value, particle: false })}
+                      onClick={() => updateBackground({ value: g.value })}
                       title={g.title}
                     />
                   ))}
@@ -158,27 +159,106 @@ export default function SettingsDrawer ({
               </div>
 
               <div className="settings-field">
-                <label className="settings-label">粒子特效</label>
+                <label className="settings-label">渐变方向</label>
+                <GradientDial
+                  value={background.direction ?? 90}
+                  onChange={dir => updateBackground({ direction: dir })}
+                  colors={background.value}
+                />
+              </div>
+            </>
+          )}
+
+          {background.type === 'effect' && (
+            <>
+              <div className="settings-field">
+                <label className="settings-label">选择特效</label>
                 <div className="settings-swatches">
                   <div
-                    className={`settings-swatch settings-swatch-particle ${background.particle ? 'active' : ''}`}
-                    onClick={() => updateBackground({ particle: true })}
+                    className={`settings-swatch settings-swatch-particle ${(background.effectType || 'blackhole') === 'blackhole' ? 'active' : ''}`}
+                    onClick={() => updateBackground({ effectType: 'blackhole' })}
                     title="粒子黑洞"
                   >
                     <span className="particle-label">粒子黑洞</span>
                   </div>
+                  <div
+                    className={`settings-swatch settings-swatch-particle ${background.effectType === 'galaxy' ? 'active' : ''}`}
+                    onClick={() => updateBackground({ effectType: 'galaxy', effectConfig: background.effectConfig || {} })}
+                    title="Galaxy"
+                    style={{ background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)' }}
+                  >
+                    <span className="particle-label" style={{ color: '#cce' }}>Galaxy</span>
+                  </div>
                 </div>
               </div>
 
-              {!background.particle && (
-                <div className="settings-field">
-                  <label className="settings-label">渐变方向</label>
-                  <GradientDial
-                    value={background.direction ?? 90}
-                    onChange={dir => updateBackground({ direction: dir })}
-                    colors={background.value}
-                  />
-                </div>
+              {(background.effectType || 'blackhole') === 'blackhole' && (
+                <p className="settings-desc" style={{ marginTop: 4 }}>移动鼠标感受引力场效果</p>
+              )}
+
+              {background.effectType === 'galaxy' && (
+                <>
+                  <p className="settings-desc" style={{ marginTop: 4 }}>移动鼠标与星系交互，感受星空推斥效果</p>
+
+                  <div className="settings-field" style={{ marginTop: 12 }}>
+                    <label className="settings-label">密度</label>
+                    <SliderInput min={0.1} max={3} step={0.1} value={background.effectConfig?.density ?? 1} onChange={v => updateBackground({ effectConfig: { ...background.effectConfig, density: v } })} />
+                  </div>
+
+                  <div className="settings-field">
+                    <label className="settings-label">辉光强度</label>
+                    <SliderInput min={0} max={2} step={0.05} value={background.effectConfig?.glowIntensity ?? 0.3} onChange={v => updateBackground({ effectConfig: { ...background.effectConfig, glowIntensity: v } })} />
+                  </div>
+
+                  <div className="settings-field">
+                    <label className="settings-label">饱和度</label>
+                    <SliderInput min={0} max={2} step={0.05} value={background.effectConfig?.saturation ?? 0} onChange={v => updateBackground({ effectConfig: { ...background.effectConfig, saturation: v } })} />
+                  </div>
+
+                  <div className="settings-field">
+                    <label className="settings-label">色相偏移</label>
+                    <SliderInput min={0} max={360} step={1} value={background.effectConfig?.hueShift ?? 140} onChange={v => updateBackground({ effectConfig: { ...background.effectConfig, hueShift: v } })} />
+                  </div>
+
+                  <div className="settings-field">
+                    <label className="settings-label">旋转速度</label>
+                    <SliderInput min={0} max={0.5} step={0.01} value={background.effectConfig?.rotationSpeed ?? 0.1} onChange={v => updateBackground({ effectConfig: { ...background.effectConfig, rotationSpeed: v } })} />
+                  </div>
+
+                  <div className="settings-field">
+                    <label className="settings-label">闪烁强度</label>
+                    <SliderInput min={0} max={1} step={0.05} value={background.effectConfig?.twinkleIntensity ?? 0.3} onChange={v => updateBackground({ effectConfig: { ...background.effectConfig, twinkleIntensity: v } })} />
+                  </div>
+
+                  <div className="settings-field">
+                    <label className="settings-label">推斥力度</label>
+                    <SliderInput min={0} max={5} step={0.5} value={background.effectConfig?.repulsionStrength ?? 2} onChange={v => updateBackground({ effectConfig: { ...background.effectConfig, repulsionStrength: v } })} />
+                  </div>
+
+                  <div className="settings-field" style={{ marginTop: 8 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--semi-color-text-0)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={background.effectConfig?.mouseRepulsion !== false}
+                        onChange={e => updateBackground({ effectConfig: { ...background.effectConfig, mouseRepulsion: e.target.checked } })}
+                        style={{ accentColor: 'var(--semi-color-primary)', cursor: 'pointer' }}
+                      />
+                      鼠标推斥效果
+                    </label>
+                  </div>
+
+                  <div className="settings-field">
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--semi-color-text-0)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={background.effectConfig?.mouseInteraction !== false}
+                        onChange={e => updateBackground({ effectConfig: { ...background.effectConfig, mouseInteraction: e.target.checked } })}
+                        style={{ accentColor: 'var(--semi-color-primary)', cursor: 'pointer' }}
+                      />
+                      鼠标交互
+                    </label>
+                  </div>
+                </>
               )}
             </>
           )}

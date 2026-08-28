@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import GalaxyEffect from "./GalaxyEffect";
 
 const BING_API =
   "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN";
@@ -269,7 +270,7 @@ export default function Background({
   }, []);
 
   useEffect(() => {
-    if (!background.particle) return;
+    if (background.type !== 'effect') return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -347,7 +348,7 @@ export default function Background({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("resize", onResize);
     };
-  }, [background.particle, initParticles]);
+  }, [background.type, initParticles]);
 
   const bgStyle = useMemo(() => {
     const style = { position: "fixed", inset: 0, zIndex: 0 };
@@ -419,8 +420,21 @@ export default function Background({
     [background.darkness],
   );
 
-  // 粒子模式：只渲染 canvas
-  if (background.particle) {
+  // 特效模式
+  if (background.type === 'effect') {
+    const effectType = background.effectType || 'blackhole';
+
+    if (effectType === 'galaxy') {
+      return (
+        <>
+          <GalaxyEffect config={background.effectConfig || {}} />
+          {background.blur > 0 && <div style={blurStyle} />}
+          {background.darkness > 0 && <div style={darknessStyle} />}
+        </>
+      );
+    }
+
+    // 默认：粒子黑洞
     return (
       <>
         <canvas
